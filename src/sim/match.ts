@@ -166,6 +166,7 @@ export class Match {
   get hidden() { return this.veiled > this.time; }
   get hot() { return this.lastCount > 0; }
   get ready() { return this.exchange() !== null && this.changed + 1.25 < this.time; }
+  get retrieval() { return this.f.index === 1 && !this.power && this.holder >= 0 && this.time > this.changed + 1.25 && this.exchange(90) === -1; }
   get targeting() { return this.focus < 0 ? (this.holder < 0 ? 'Escort' : this.holderName) : towers[this.focus].name; }
   get flagged() { return this.holder < 0 ? this.f.index : this.carrier.index; }
   get searchProgress() { return clamp(this.search / 3.6); }
@@ -222,8 +223,7 @@ export class Match {
     return out;
   }
 
-  private exchange() {
-    const range = this.f.index === 1 ? 90 : 59;
+  private exchange(range = 59) {
     const valid = (other: Wingman) => distance(this.f, other) <= range &&
       Math.abs(other.y - this.f.y) < 20 && Math.abs(wrap(other.yaw - this.f.yaw)) < 1.03 &&
       Math.abs(other.speed - this.f.speed) < 18 && this.land.visible(this.f, other);
@@ -263,9 +263,12 @@ export class Match {
     const i = this.f.index;
     if (this.power) return this.say('Recover for ' + this.power + ' s.');
     if (i === 1) {
-      if (!this.ready) return this.say('Retrieval needs a clear pass within 90 m.');
-      this.command('pass');
-    } else if (i === 2) this.slow = this.time + 11;
+      if (!this.retrieval) return this.say('Retrieval needs a clear path to the carrier within 90 m.');
+      this.relay(-1, false);
+    } else if (i === 2) {
+      this.slow = this.time + 11;
+      for (const u of this.rivals) if (distance(u, this.carrier) < 55) u.staggered = this.time + 4;
+    }
     else if (i === 6 || i === 8) {
       this.veiled = this.time + (i === 6 ? 6 : 8);
       this.rivals.forEach(u => { u.located = false; u.lastSeen = -30; });
@@ -331,7 +334,7 @@ export class Match {
     if (command === 'pass') {
       if (this.time - this.changed < 1.25) return this.say('Let the flag settle first.', 1.4);
       const to = this.exchange();
-      if (to === null) return this.say('Match heading and height within ' + (this.f.index === 1 ? 90 : 59) + ' m. Keep the other rider in sight.');
+      if (to === null) return this.say('Match heading and height within 59 m. Keep the other rider in sight.');
       return this.relay(to, false);
     }
     if (command === 'strike') return this.intercept();
@@ -492,7 +495,7 @@ export class Match {
           orbit({ x: 238, y: 134, z: -72 }, 184, t * 0.13 + side * 1.2 + (u.role === 'guard' ? 0 : 2.4), 6);
         if (counter) speed = 41;
       }
-      steer(u, goal, dt, this.land, speed * (t < this.slow ? 0.54 : 1), 1.16);
+      steer(u, goal, dt, this.land, speed * (t < this.slow ? 0.4 : 1), 1.16);
     }
     if (!this.lastCount && contact && this.callUntil < t) {
       this.chime('danger', c);

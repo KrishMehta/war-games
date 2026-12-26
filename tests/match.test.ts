@@ -180,3 +180,26 @@ test('all eleven pairs can recover the egg from each watch, with travel after pi
   }
   assert.ok(tactics.size >= 2);
 });
+
+test('Rhiannon can retrieve across a gap that no normal pass can bridge', () => {
+  const m = match(1);
+  advanceTo(m, 3);
+  const c = m.carrier;
+  Object.assign(c, { x: m.f.x + 83, y: m.f.y, z: m.f.z, yaw: m.f.yaw });
+  assert.ok(m.retrieval && !m.ready);
+  m.command('pass');
+  assert.equal(m.holder, 0);
+  m.command('power');
+  assert.equal(m.holder, -1);
+  assert.ok(m.power > 0 && !m.retrieval);
+});
+
+test('ice breaks a close grapple as well as slowing the rest of the pursuit', () => {
+  const m = match(2);
+  advanceTo(m, 8);
+  const rival = m.rivals.find(u => u.role === 'hunter')!;
+  Object.assign(rival, { x: m.carrier.x + 32, y: m.carrier.y, z: m.carrier.z });
+  m.command('power');
+  step(m);
+  assert.ok(rival.staggered > m.time && rival.intent === 'break');
+});

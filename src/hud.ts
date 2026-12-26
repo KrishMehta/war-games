@@ -137,7 +137,7 @@ export class Hud {
       write('timer', m.passes + ' / 2');
       write('course', 'Formation   ·   Hold ' + k.follow);
       read('bearings').classList.toggle('tracking', this.input.pilot.follow);
-      write('call', m.notice?.text ?? 'Match their altitude and heading within ' + (run.f.index === 1 ? '90' : '59') + ' m.');
+      write('call', m.notice?.text ?? 'Match their altitude and heading within 59 m.');
       this.lastMarks = m.markers();
       return m.passes === 2 ? '' : m.ready ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
         'Hold ' + k.follow + '   Join formation';
@@ -351,6 +351,7 @@ export class Hud {
       k.signal + '   Relay ' + towers[m.mark].name :
       looking && m.focus !== -1 ? m.feints[m.mark] ? k.target + '   Change watch' : 'Draw closer. Watch the guards.' :
       canPass ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
+        m.retrieval ? k.power + '   Retrieve the flag' :
         m.hot && !m.cooldown ? phone ? 'Intercept the pursuit' : k.strike + '   Intercept' :
           m.signal === -1 && m.focus === -1 ? k.target + '   Change course' : '';
     const power = m.power ? m.power + 's' : skills[m.f.index][0];
