@@ -12,6 +12,8 @@ import { outpost, headquarters } from '../sim/posts';
 import { Incident } from './incident';
 import { spire } from '../sim/match';
 import { Keeps, crystalEgg } from './keeps';
+import { closeUp, siege } from './siege';
+import { Venin } from './venin';
 import { Signals } from './pennants';
 import { Chase } from './chase';
 import { Flock } from './flock';
@@ -19,6 +21,7 @@ import { Grade } from './grade';
 import { mountain } from './mountains';
 import { Resson } from './resson';
 import { Rigging } from './rigging';
+import { Streams } from './streams';
 import { type Stage, createStage, rendererFor } from './stage';
 
 export class View {
@@ -26,7 +29,9 @@ export class View {
   readonly grade: Grade;
   readonly air: Air;
   readonly lightning: Lightning;
+  private jets: Streams;
   readonly creatures: Creatures;
+  private venin?: Venin;
   private town?: Resson;
   private forts?: Forts;
   private incident: Incident;
@@ -57,6 +62,7 @@ export class View {
     private quality: number, setting: string) {
     this.policy = setting;
     this.grade = new Grade(renderer);
+    this.jets = new Streams(stage.scene, stage.world.flow);
     this.lightning = new Lightning(stage.scene);
     this.creatures = new Creatures(stage.scene);
     this.incident = new Incident(stage.scene);
@@ -116,12 +122,13 @@ export class View {
 
   render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean, alarm = false) {
     const { stage, lens, flock } = this;
-    const { f, clock, border } = run;
-    const darkness = alarm ? 1 : border?.darkness ?? 0;
+    const { f, clock, border, battle } = run;
+    const darkness = alarm ? 1 : battle ? 0.28 : border?.darkness ?? 0;
     stage.world.castle.visible = stage.escarpment.root.visible = !this.land.frontier;
     this.creatures.begin();
+    this.jets.begin(clock);
     const rescue = run.match?.rescue;
-    const worldDt = dt * (rescue?.worldRate ?? 1);
+    const worldDt = dt * (rescue?.worldRate ?? battle?.rate ?? 1);
     const t = run.launching ? run.time - summit : run.time;
     const title = run.mode === 'title';
     const start = run.launching;
@@ -129,7 +136,9 @@ export class View {
     const m = run.mount;
     const impact = ease(m / 0.12) * (1 - ease((m - 0.55) / 0.38));
     const launch = ease((t - 4.27) / 1.33);
-    if (title) lens.title(f, t, reduced);
+    const close = battle && closeUp(battle, lens, reduced);
+    if (close) this.snap = true;
+    else if (title) lens.title(f, t, reduced);
     else if (border?.waiting) {
       const u = reduced ? 0.72 : ease(border.elapsed / 6.7);
       const choice = border.isChoice;
@@ -147,12 +156,13 @@ export class View {
       lens.tilt = look.y;
       lens.chase(dt, f, this.land, reduced, this.snap);
     }
-    this.snap = start;
+    this.snap = start || !!close;
     stage.portrait(-1, title || start);
     stage.darken(darkness);
-    flock.start(dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
-      reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } : undefined);
-    if (f.index === 0) {
+    flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
+      reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
+      battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : undefined);
+    if (f.index === 0 && (!battle || battle.alive === 2)) {
       if (title) {
         const a = translate(f, 0.78, 15 + 4 * Math.sin(t * 0.28), -3 + 2 * Math.cos(t * 0.35), 5.05 + 1.17 * Math.sin(t));
         flock.wingman(-1, dt, { ...a, yaw: f.yaw + 0.19, pitch: -0.06, roll: 0.08 }, t, camera);
@@ -179,7 +189,14 @@ export class View {
       this.forts ??= new Forts(stage, this.land);
       this.forts.update(clock, camera, this.air, run.mode === 'night');
       this.town ??= new Resson(stage, this.land);
-      this.town.update(clock, camera, this.air, [-1, -1, -1], border?.waiting ? 0.7 : run.mode === 'eltuval' ? 1 : 0.07);
+      this.town.update(clock, camera, this.air, battle?.progress ?? [-1, -1, -1],
+        battle ? 0.63 + battle.alive * 0.09 : border?.waiting ? 0.7 : run.mode === 'eltuval' ? 1 : 0.07);
+    }
+    if (this.venin) this.venin.root.visible = !!battle;
+    if (battle) {
+      this.venin ??= new Venin(stage.scene);
+      this.venin.update(clock, camera, this.air, battle.ages, battle.wyverns, battle.selected, reduced);
+      siege(battle, worldDt, camera, flock, this.creatures, this.air, this.jets);
     }
     if (border) {
       for (const u of border.riders) flock.wingman(u.index, dt, u, clock, camera);
@@ -203,7 +220,8 @@ export class View {
     this.incident.update(rescue, worldDt, lens, flock, reduced);
     const age = rescue?.impact ?? -1;
     this.keeps?.update(clock, camera, age >= 0 ? 3 : -1, Math.max(0, age), this.air, reduced);
-    this.lightning.update(age, spire, camera, reduced, true, rescue?.origin);
+    if (battle) this.lightning.update(battle.lightning, battle.impact, camera, reduced, false, battle.origin);
+    else this.lightning.update(age, spire, camera, reduced, true, rescue?.origin);
     this.signals.update(flock, run.match?.drill ? undefined : run.match);
     if (run.result && run.match && (run.match.eggCarrier || run.result.title === 'Flag captured')) {
       const victory = run.result.won;

@@ -6,6 +6,7 @@ import { holdTime, type Rescue } from './sim/rescue';
 import { clamp } from './sim/course';
 import { distance, towers } from './sim/land';
 import { skills, type Match, type Marker } from './sim/match';
+import { type Battle, locations } from './sim/battle';
 import type { Border } from './sim/border';
 import type { Sortie } from './sim/play';
 
@@ -56,12 +57,14 @@ export class Hud {
       <button class="skip" data-act="skip" ${run.mode === 'lesson' ? '' : 'hidden'}>Skip lesson ›</button>`;
     touch.innerHTML = `<div id="stick" data-control="stick"><i id="nub"></i></div>
       <div id="right-pad">${touchKey('brake', 'Brake')}${touchKey('dash', 'Surge')}</div>
-      <div id="air-keys">${run.match ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
+      <div id="air-keys">${run.battle ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
+        touchKey('pass', 'Draw') + touchKey('signal', 'Blade') + touchKey('power', 'Bolt') + touchKey('strike', 'Fire') :
+        run.match ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
         touchKey('pass', 'Pass') + touchKey('signal', 'Signal') + touchKey('power', 'Power') +
         touchKey('strike', 'Intercept') : run.border ? touchKey('follow', 'Follow') +
         (run.mode === 'night' ? touchKey('signal', 'Call') : '') : ''}</div>`;
-    if (run.match || run.border) {
-      read('pressure').hidden = !run.match;
+    if (run.match || run.border || run.battle) {
+      read('pressure').hidden = !(run.match || run.battle);
       read('right-score').innerHTML = '<small id="egg"></small><strong id="timer"></strong>';
       read('bearings').innerHTML = '<i></i><span id="course"></span>';
     }
@@ -97,7 +100,7 @@ export class Hud {
       let py = clamp((y + 1) * 0.5, 0.14, 0.8) * innerHeight;
       if (phone && py < 0.234 * innerHeight && Math.abs(px / innerWidth - 0.5) < 0.18) py = 0.234 * innerHeight;
       if (phone && py > innerHeight * 0.62 && (px < 140 || px > innerWidth - 158)) py = innerHeight * 0.59;
-      const wide = m.name && m.color !== 'red';
+      const wide = m.name && (m.color !== 'red' || m.active);
       if (wide) px = clamp(px, 64, innerWidth - 64);
       let crowded = false;
       for (const [a, b, w] of used) if (Math.abs(a - px) < w + (wide ? 41 : 5) && Math.abs(py - b) < 22) crowded = true;
@@ -120,6 +123,60 @@ export class Hud {
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
     for (let i = count; i < this.marks.length; i++) this.marks[i].hidden = true;
+  }
+
+  private defense(b: Battle) {
+    const phone = this.input.device === 'touch', k = keys[this.input.device];
+    const [lure, signal, bolt, hit] = phone ? ['Draw', 'Blade', 'Bolt', 'Strike'] : [k.pass, k.signal, k.power, k.strike];
+    const phase = b.stopped ? 'aim' : b.witness || b.mourning || b.crossing ? 'watch' : '';
+    if (hud.dataset.phase !== phase) {
+      hud.dataset.phase = touch.dataset.phase = phase;
+      touch.querySelector('[data-control="strike"]')!.textContent = b.stopped ? 'Strike' : 'Fire';
+    }
+    const pace = Math.floor(b.progress.reduce((sum, v) => sum + (v < 0 ? 0 : v), 0) * 100 / (3 - b.deaths));
+    write('area', b.stopped ? 'Time stopped' : 'Resson  ·  ' + b.alive + ' venin');
+    write('objective', b.stopped ? 'Guide the bolt' : b.heat > 0.53 ? 'Break pursuit' : b.alive ? 'Protect the road' : 'Cover the mine');
+    write('egg', b.stopped ? 'Hold' : 'Through the gate');
+    write('timer', b.stopped ? b.frozen.toFixed(1) + ' s' : b.saved + ' / 3');
+    const risk = Math.max(b.threat, b.heat);
+    read('pressure').hidden = !!phase || !b.alive;
+    read('pressure').classList.toggle('hot', risk > 0.59);
+    read('pressure').firstElementChild!.setAttribute('style', 'width:' + 100 * risk + '%');
+    write('call', b.callout);
+    read('call').classList.toggle('alert', !phase && risk > 0.67);
+    const follow = (phone ? '' : k.target + '  ') + (locations[b.selected] ?? 'Mine') +
+      '   ·   ' + (phone ? 'Follow' : 'Hold ' + k.follow);
+    write('course', phase ? '' : b.alive ? follow : 'Evacuation   ·   ' + pace + '%');
+    read('bearings').classList.toggle('tracking', b.stopped ? b.centered : b.locked);
+    read('sight').hidden = !b.stopped;
+    if (b.stopped) {
+      read('sight').style.setProperty('--charge', b.centered ? '360deg' : '235deg');
+      read('sight').style.setProperty('--drift', '0px');
+      if (b.centered) return phone ? 'Tap Strike' : hit + '   Release the bolt';
+      const offset = b.arc;
+      const horizontal = Math.abs(offset.x) >= Math.abs(offset.y);
+      const course = horizontal ? offset.x < 0 ? 'right' : 'left' : offset.y < 0 ? 'down' : 'up';
+      const key = horizontal ? offset.x < 0 ? 'D' : 'A' : offset.y < 0 ? 'W' : 'S';
+      return (this.input.device === 'keys' ? key : 'Stick') + '   Guide the fork ' + course;
+    }
+    if (phase) return '';
+    if (!phone) {
+      const power = b.charge ? b.charge + 's' : b.alive === 2 ? 'Andarna' : 'Lightning';
+      const options = [[k.pass, b.lure ? b.lure + 's' : 'Draw off'], [k.signal, b.alive === 1 ? 'Xaden' : 'Blade'],
+        [k.power, b.alive === 1 ? 'Spent' : power], [k.strike, b.cooldown ? b.cooldown + 's' : 'Fire']];
+      const id = options.flat().join(',');
+      if (id !== this.previous) {
+        this.previous = id;
+        read('commands').innerHTML = b.alive ? options.map(([key, text]) => `<span><kbd>${key}</kbd> ${text}</span>`).join('') : '';
+      }
+    }
+    if (!b.alive) return 'Fly low to hasten the crossing';
+    if (b.ambush) return !b.lure && !b.called ? lure + '   Draw off wyverns' : '';
+    if (b.canCast) return bolt + (b.alive === 2 ? '   Call Andarna' : '   Strike the venin');
+    if (b.canBlade && (b.lightning < 0 || b.lightning > 0.52)) return signal + (b.alive === 1 ? '   Signal Xaden' : '   Signal a flier');
+    if (!b.lure && b.time > 4 && !b.called) return lure + '   Draw off wyverns';
+    if (b.called && b.heat > 0.3) return phone ? 'Use Fire to escape' : k.strike + '   Scatter pursuers';
+    return this.input.pilot.follow ? '' : 'Hold ' + k.follow + '   Face the roof';
   }
 
   private border(b: Border) {
@@ -267,7 +324,10 @@ export class Hud {
     if (this.lastPaint < 0 || run.time - this.lastPaint > 0.067) {
       this.lastPaint = run.time;
       let text = '';
-      if (run.border) {
+      if (run.battle) {
+        text = this.defense(run.battle);
+        this.lastMarks = run.battle.markers();
+      } else if (run.border) {
         text = this.border(run.border);
         this.lastMarks = run.border.markers();
       } else if (run.match) {
@@ -284,7 +344,7 @@ export class Hud {
         else if (run.time < 9) text = mobile ? 'Drag the sky to look around' :
           this.input.device === 'pad' ? 'Right stick   Look around' : 'A / D  Bank    ·    W / S  Dive & climb    ·    Shift  Surge';
       }
-      write('advice', f.warning ? 'Pull up' : f.edge ? 'Turning back into the valley' : text);
+      write('advice', f.warning && (!run.battle || run.battle.airborne) ? 'Pull up' : f.edge ? 'Turning back into the valley' : text);
       read('advice').classList.toggle('warning', f.warning);
       write('speed', Math.round(f.speed) + ' m/s');
       write('height', Math.max(0, Math.round(f.clearance)) + ' m  clear');

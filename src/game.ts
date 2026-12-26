@@ -153,6 +153,21 @@ class Game {
     </section>`);
   }
 
+  private defense() {
+    const [lure, blade, fire, bolt, follow] = this.input.device === 'touch' ? ['Draw', 'Blade', 'Fire', 'Bolt', 'Follow'] :
+      this.input.device === 'pad' ? ['X', 'Y', 'A', 'RB', 'D-pad down'] : ['E', 'Q', 'Space', 'T', 'G'];
+    this.show('defense', `<section class="page orders">
+      <small>Beyond the wards &nbsp; · &nbsp; No score</small><h2>Hold the road</h2>${crestRule}
+      <p>Three columns are running for the silver mine. Gryphon fliers will help you protect the crossing.</p>
+      <div class="orders-text">
+        <p><strong>Draw wyverns off the road</strong> with <kbd>${lure}</kbd>. Bank hard, surge or breathe fire with <kbd>${fire}</kbd> to escape.</p>
+        <p><strong>Dragonfire cannot kill venin.</strong> Hold <kbd>${follow}</kbd> to face a roof. Use <kbd>${bolt}</kbd> for lightning or <kbd>${blade}</kbd> to signal an alloy strike.</p>
+      </div>
+      <p class="risk">Defeat all four venin. Lose two columns or fall in battle and the road is lost.</p>
+      <nav class="menu">${button('resson', 'Fly to Resson', 'primary')}${button('choice', 'Back')}</nav>
+    </section>`);
+  }
+
   private async start(mode: Mode, retry = false) {
     this.planned = mode;
     const data = this.journal.data;
@@ -166,9 +181,14 @@ class Game {
       }
       this.journal.save();
     }
-    if (mode === 'night' || mode === 'choice' || mode === 'eltuval') {
+    if (mode === 'night' || mode === 'choice' || mode === 'eltuval' || mode === 'resson') {
       data.checkpoint = mode;
       delete data.rescue;
+      this.journal.save();
+    }
+    if (mode === 'resson') {
+      if (!retry) data.seed = (data.seed * 1664525 + 1013904223) >>> 0;
+      this.attempt = data.seed;
       this.journal.save();
     }
     const resume = mode === 'match' && retry ? data.rescue : undefined;
@@ -179,7 +199,8 @@ class Game {
     this.show('loading', '<section class="page"><small>Fourth Wing</small><h2>Forming up</h2>' + crestRule + '</section>');
     const request = this.pending;
     try {
-      await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(run.match?.units.map(m => m.index) ?? run.border?.riders.map(m => m.index) ?? [])]);
+      const squad = run.match?.units ?? run.border?.riders ?? run.battle?.riders ?? [];
+      await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(squad.map(m => m.index))]);
       if (request !== this.pending) return;
       this.run = run;
       this.view.recenter();
@@ -217,14 +238,17 @@ class Game {
       if (!data.best || data.best > s.time) data.best = s.time;
       this.journal.save();
     }
-    const route = this.run.mode === 'eltuval';
+    const route = this.run.mode === 'eltuval' || this.run.mode === 'resson';
     if (route && r.won) {
       const data = this.journal.data;
       if (!data.endings.includes(this.run.mode)) data.endings.push(this.run.mode);
       data.checkpoint = 'choice';
       this.journal.save();
     }
-    const recap = s && !s.drill ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
+    const fight = this.run.battle;
+    const recap = fight ? `<div class="recap"><span><small>Evacuated</small>${fight.saved} / 3</span>
+      <span><small>Drawn off</small>${fight.drawn}</span><span><small>Venin left</small>${fight.alive}</span></div>` :
+      s && !s.drill ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
       <span><small>Handoffs</small>${s.passes}</span><span><small>Intercepts</small>${s.counters}</span></div>` : '';
     this.show('debrief', `<section class="page"><small>Flight report</small><h2>${r.title}</h2>${crestRule}
       <p>${r.event}</p><p>${r.detail}</p>${recap}<nav class="menu">
@@ -247,13 +271,14 @@ class Game {
       }
       case 'brief': return this.brief();
       case 'alarm': return this.alarm();
-      case 'night': case 'choice': case 'eltuval': return this.start(act);
+      case 'defend': return this.defense();
+      case 'night': case 'choice': case 'eltuval': case 'resson': return this.start(act);
       case 'launch': return this.start('match');
       case 'continue': {
         const point = this.journal.data.checkpoint;
         this.attempt = this.journal.data.seed;
         if (point === 'night') return this.alarm();
-        if (point === 'choice' || point === 'eltuval') return this.start(point);
+        if (point === 'choice' || point === 'eltuval' || point === 'resson') return this.start(point, true);
         return this.start(point === 'lesson' ? 'lesson' : 'match', true);
       }
       case 'contest': case 'rescue': return this.start(act);
@@ -328,9 +353,9 @@ class Game {
       if (before < 5.16 && time >= summit + 5.16) this.sound.play('takeoff');
     }
     this.sound.update(dt, { mood: this.screen === 'title' ? 'title' :
-      this.run.result ? this.run.result.won ? 'victory' : 'grief' : this.run.match ? 'battle' :
+      this.run.result ? this.run.result.won && !this.run.battle ? 'victory' : 'grief' : this.run.match || this.run.battle ? 'battle' :
       this.run.border || alarm ? 'night' : 'flight', paused: this.screen === 'pause',
-      stopped: playing && !!this.run.match?.rescue?.stopped, speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
+      stopped: playing && (!!this.run.match?.rescue?.stopped || !!this.run.battle?.stopped), speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
     requestAnimationFrame(this.frame);
   };
 }
