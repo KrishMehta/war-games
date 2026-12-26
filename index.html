@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="googlebot" content="noindex, nofollow, noarchive">
+    <meta name="theme-color" content="#090d13">
+    <link rel="icon" href="/src/mark.svg">
+    <title>War Games</title>
+    <style>
+      body { margin: 0; background: #090d13; color: #f0dfc3; }
+      #loader { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:radial-gradient(ellipse at 55% 84%, #2d333a, #0d1219 66%, #06080c); text-align:center; }
+      #loader[hidden], #loader button[hidden] { display:none; }
+      #loader h1 { margin:0 0 24px; font: 500 clamp(26px,5vw,58px) 'Cinzel Variable', Georgia, serif; letter-spacing:.12em; }
+      #loader p { margin:1.2em auto; font: 17px Georgia,serif; max-width: min(480px,87vw); }
+      #loader .line { width:min(55vw,380px); height:1px; background:#d8b36640; margin:auto; }
+      #bar { background:#efc880; height:100%; width:2%; box-shadow:0 0 15px #ffc962; transition:width .3s; }
+      #loader button { padding:10px 30px; color:#ffe5b1; background:none; border:1px solid #d1b78d; cursor:pointer; font:18px Georgia,serif; }
+    </style>
+  </head>
+  <body>
+    <canvas id="vista" aria-label="Flight over the valley"></canvas>
+    <div id="weather"></div>
+    <div id="hud" hidden></div>
+    <div id="touch" hidden></div>
+    <main id="menu"></main>
+    <div id="loader" role="status">
+      <div>
+        <h1>War Games</h1>
+        <div class="line"><div id="bar"></div></div>
+        <p id="load-state">Gathering Fourth Wing</p>
+        <button id="retry" onclick="location.reload()" hidden>Try again</button>
+        <noscript>Enable JavaScript to fly.</noscript>
+      </div>
+    </div>
+    <script>
+      // A failed entry chunk cannot provide its own retry control.
+      window.addEventListener('error', function (event) {
+        if (event.target instanceof HTMLScriptElement || event.target instanceof HTMLLinkElement) {
+          document.getElementById('load-state').textContent = 'The connection was interrupted.';
+          document.getElementById('retry').hidden = false;
+        }
+      }, true);
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

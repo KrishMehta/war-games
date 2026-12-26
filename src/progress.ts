@@ -1,0 +1,70 @@
+import { clamp } from './sim/course';
+import { presets } from './rider/pose';
+
+export const KEY = 'war-games.v1';
+export const defaults = {
+  sensitivity: 1, invert: false, reduced: false, master: 0.8, music: 0.58, effects: 0.84, wind: 0.6,
+  muted: false, quality: 'auto' as 'auto' | 'low' | 'high'
+};
+export type Settings = typeof defaults;
+export type Save = {
+  settings: Settings;
+  rider: number;
+  lesson: boolean;
+  victory: boolean;
+  arrived: boolean;
+  endings: string[];
+  checkpoint: string;
+  seed: number;
+  best: number;
+};
+
+export class Journal {
+  data: Save = { settings: { ...defaults }, rider: 0, lesson: false, victory: false, arrived: false,
+    endings: [], checkpoint: '', seed: 1, best: 0 };
+  memory = false;
+
+  constructor(private storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => localStorage) {
+    if (typeof matchMedia === 'function') this.data.settings.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raw: string | null;
+    try { raw = this.storage().getItem(KEY); }
+    catch {
+      this.memory = true;
+      return;
+    }
+    if (!raw) return;
+    try {
+      const source = JSON.parse(raw);
+      if (!source || typeof source !== 'object') return;
+      const s = this.data;
+      if (Number.isInteger(source.rider) && presets[source.rider]) s.rider = source.rider;
+      for (const key of ['lesson', 'victory', 'arrived'] as const) s[key] = source[key] === true;
+      if (Number.isInteger(source.seed)) s.seed = source.seed >>> 0;
+      if (Number.isFinite(source.best) && source.best > 0) s.best = source.best;
+      if (Array.isArray(source.endings)) s.endings = ['resson', 'eltuval'].filter(x => source.endings.includes(x));
+      if (['lesson', 'match', 'night', 'choice', 'resson', 'eltuval'].includes(source.checkpoint)) {
+        s.checkpoint = source.checkpoint;
+      }
+      const opts = source.settings ?? {};
+      for (const key of ['invert', 'reduced', 'muted'] as const) {
+        if (typeof opts[key] === 'boolean') s.settings[key] = opts[key];
+      }
+      for (const key of ['music', 'master', 'wind', 'effects'] as const) {
+        if (Number.isFinite(opts[key])) s.settings[key] = clamp(opts[key]);
+      }
+      if (Number.isFinite(opts.sensitivity)) s.settings.sensitivity = clamp(opts.sensitivity, 0.35, 2);
+      if (['auto', 'low', 'high'].includes(opts.quality)) s.settings.quality = opts.quality;
+    } catch {
+      // Leave a corrupt save alone until the player makes a new choice.
+    }
+  }
+
+  save() {
+    try {
+      this.storage().setItem(KEY, JSON.stringify(this.data));
+      this.memory = false;
+    } catch {
+      this.memory = true;
+    }
+  }
+}

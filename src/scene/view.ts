@@ -1,0 +1,145 @@
+import * as T from 'three';
+
+import { setRiderTextureQuality } from '../rider';
+import { ease, PI } from '../sim/course';
+import { summit, downstroke, type Sortie } from '../sim/play';
+import { translate } from '../sim/land';
+import { Air } from './air';
+import { Chase } from './chase';
+import { Flock } from './flock';
+import { Grade } from './grade';
+import { mountain } from './mountains';
+import { Rigging } from './rigging';
+import { type Stage, createStage, rendererFor } from './stage';
+
+export class View {
+  readonly lens = new Chase();
+  readonly grade: Grade;
+  readonly air: Air;
+  private rigging: Rigging;
+  private rig = new T.Group();
+  readonly land;
+  private scale = 1;
+  private budget: number[] = [];
+  private lastChange = 0;
+  private small = matchMedia('(pointer:coarse)').matches;
+  private policy = 'auto';
+  private snap = true;
+
+  static async create(canvas: HTMLCanvasElement, progress: (n: number) => void, setting: string) {
+    const low = setting === 'low' || (setting === 'auto' && matchMedia('(pointer:coarse)').matches);
+    const q = low ? 0 : 2;
+    const renderer = rendererFor(canvas, q);
+    setRiderTextureQuality(q);
+    const [stage, flock] = await Promise.all([createStage(renderer, q, progress), Flock.create(new T.Scene())]);
+    stage.scene.add(flock.root);
+    return new View(renderer, stage, flock, q, setting);
+  }
+
+  private constructor(readonly renderer: T.WebGLRenderer, readonly stage: Stage, readonly flock: Flock,
+    private quality: number, setting: string) {
+    this.policy = setting;
+    this.grade = new Grade(renderer);
+    this.air = new Air(stage.scene, stage.world.flow, stage.course.braziers);
+    this.rigging = new Rigging(this.rig, stage.kit);
+    stage.scene.add(this.rig);
+    this.land = mountain(stage);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    const cap = this.small ? 1160 : (this.quality === 2 ? 2070 : 1640);
+    const ratio = Math.min(devicePixelRatio, cap / Math.max(w, h)) * this.scale;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.lens.resize(w, h);
+  }
+
+  qualityMode(setting: string) {
+    this.policy = setting;
+    this.quality = setting === 'high' || (!this.small && setting === 'auto') ? 2 : 0;
+    this.scale = 1;
+    this.stage.setQuality(this.quality);
+    setRiderTextureQuality(this.quality);
+    this.resize();
+  }
+
+  adapt(seconds: number) {
+    if (this.policy !== 'auto' || seconds > 0.1 || seconds < 0.003) return;
+    this.budget.push(seconds);
+    if (this.budget.length < 100) return;
+    const avg = this.budget.reduce((a, b) => a + b) / this.budget.length;
+    this.budget.length = 0;
+    if (performance.now() - this.lastChange < 2200) return;
+    const target = this.small ? 1 / 30 : 1 / 60;
+    if (avg > 1.22 * target && this.scale > 0.67) {
+      this.scale = Math.max(0.65, this.scale - 0.12);
+    } else if (avg > 1.32 * target && this.quality > 0) {
+      this.quality--;
+      this.stage.setQuality(this.quality);
+      setRiderTextureQuality(this.quality);
+      this.scale = 0.84;
+    } else if (avg < 1.035 * target && this.scale < 1) this.scale = Math.min(1, this.scale + 0.04);
+    else return;
+    this.lastChange = performance.now();
+    this.resize();
+  }
+
+  recenter() {
+    this.lens.angle = this.lens.tilt = 0;
+    this.snap = true;
+  }
+
+  render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean) {
+    const { stage, lens, flock } = this;
+    const { f, clock } = run;
+    const t = run.launching ? run.time - summit : run.time;
+    const title = run.mode === 'title';
+    const start = run.launching;
+    const camera = lens.camera;
+    const m = run.mount;
+    const impact = ease(m / 0.12) * (1 - ease((m - 0.55) / 0.38));
+    const launch = ease((t - 4.27) / 1.33);
+    if (title) lens.title(f, t, reduced);
+    else if (start && t < 5.6) lens.mount(f, t, flock.hero.scale, reduced);
+    else if (start) lens.flyby(f, t, reduced);
+    else {
+      lens.angle = look.x;
+      lens.tilt = look.y;
+      lens.chase(dt, f, this.land, reduced, this.snap);
+    }
+    this.snap = start;
+    stage.portrait(-1, title || start);
+    flock.start(dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
+      reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } : undefined);
+    if (f.index === 0) {
+      if (title) {
+        const a = translate(f, 0.78, 15 + 4 * Math.sin(t * 0.28), -3 + 2 * Math.cos(t * 0.35), 5.05 + 1.17 * Math.sin(t));
+        flock.wingman(-1, dt, { ...a, yaw: f.yaw + 0.19, pitch: -0.06, roll: 0.08 }, t, camera);
+      } else if (start && t < 6.2) {
+        const bird = flock.companion;
+        bird.root.visible = true;
+        bird.place(run.companion);
+        bird.pose(dt, run.companion, t, t * 6.58 - 2.23, 0.91, {
+          fly: ease((t - 4) / 1.1), mount: 1, impact: 0.38 * ease((t - 3.7) / 0.64) * (1 - ease((t - 4.3) / 0.43))
+        });
+      } else flock.wingman(-1, dt, run.companion, t, camera);
+    }
+    if (title) {
+      for (const [i, index] of [8, 1, 10].entries()) {
+        if (index === f.index) continue;
+        const x = ((t * 13.5 + 97) % 358) - 114;
+        const p = translate(f, 0.78, 147 + i * 19, x - 29 * i, 10 + 4.3 * i + Math.cos(t * 0.72 + i) * 1.8);
+        flock.wingman(index, dt, { ...p, yaw: PI * 0.72, pitch: 0.04, roll: -0.12 }, t, camera);
+      }
+    }
+    const nearWall = Math.hypot(f.x, f.z + 28) < 365 && !this.land.frontier;
+    stage.course.root.visible = this.rig.visible = nearWall;
+    if (nearWall) this.rigging.update(clock, camera, f);
+    stage.update(dt, clock, camera, f, 1.3 + 0.45 * Math.sin(clock * 0.65));
+    this.air.draw(clock, camera, this.quality, start ? t - downstroke : -1, this.land.frontier);
+    this.grade.render(stage.scene, camera, this.quality);
+  }
+}

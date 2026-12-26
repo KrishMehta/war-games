@@ -1,0 +1,11 @@
+# War Games
+
+Work in this repository on `main` with Node.js 24. Use `npm ci`, `npm test` and `npm run build`. Keep screenshots, local test reports and rough cuts in `.work/`.
+
+- The empty directory is now an independent repository. The supplied models, art loader, course and valley come from The Gauntlet `56a6a2d`. The reference remains read-only.
+- Chrome playback completed the climb with Violet. Reference captures are in `.work/views/`. The domain baseline covered 48 routes in the router’s `.work/baseline/` plus legacy and appearance checks.
+- Build order is mounted flight, flag and egg, rescue, final orders, practice and polish. Verify the private remote and separate game deployment before merging routes into production.
+
+## Mounted Flight
+
+The supplied summit now leads into the mount and a free bank over the original course. The chase camera, 120 Hz controls, altitude, terrain and storage tests work offline. The title and lesson use a dedicated sound mix. Check the built flight with `node scripts/flight-check.mjs`.
