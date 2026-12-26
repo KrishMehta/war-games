@@ -3,6 +3,7 @@ import * as T from 'three';
 import { partition } from './cull';
 import { A, Batch, random, type Kit, type XYZ } from './kit';
 import { clamp, ease, METERS, mix, TAU } from '../sim/course';
+import type { Ground } from '../sim/land';
 import { cliffX, detail, noise as lattice, wallX } from '../sim/rock';
 
 export { cliffX, wallX };
@@ -158,8 +159,7 @@ function sheets(
   low: number,
   high: number,
   nz: number,
-  ny: number,
-  close: boolean
+  ny: number
 ) {
   const g = new T.BufferGeometry();
   const limit = new Float32Array((nz + 1) * (ny + 1));
@@ -180,7 +180,13 @@ function sheets(
       const d = Math.max(z, -z - METERS) - 10;
       if (d >= 0 && d < 6) wall -= Math.max(0, wall - wallX(y, z > 0 ? 9.99 : -METERS - 9.99)) * ease(1 - d / 6);
       const rock = bedrock(y, z, wall, noise);
-      limit[n] = wall + f * (1 + distance * 1.75) + lateral - (close ? 0 : 2.33);
+      // Turn the ends of the detailed face back into the continuous
+      // mountain. No open edges remain visible from above or behind.
+      const edge = Math.min(z - fromZ, toZ - z);
+      const shoulder = 17 * ease(1 - edge / (11 + 10 * noise(y * 0.086, z * 0.051)));
+      const lip = 15 * ease(1 - (high - y) / 6);
+      const foot = 7 * ease(1 - (y - low) / (14 + 12 * noise(y * 0.025, z * 0.098)));
+      limit[n] = wall + f * (1 + distance * 1.75) + lateral - Math.max(shoulder, lip, foot);
       points.set([limit[n] - rock.depth, y, z], n * 3);
       const warm = noise(z * 0.32, y * 0.21);
       const light =
@@ -199,25 +205,21 @@ function sheets(
       n++;
     }
   }
-  let plants: XYZ[] = [];
-  if (close) {
-    const face = support(points, limit, nz + 1, fromZ, low, nz / (toZ - fromZ), ny / (high - low));
-    const lips = ledges(face, n, ix);
-    plants = lips.plants;
-    points = append(points, lips.p);
-    colors = append(colors, lips.c);
-  }
+  const face = support(points, limit, nz + 1, fromZ, low, nz / (toZ - fromZ), ny / (high - low));
+  const lips = ledges(face, n, ix);
+  points = append(points, lips.p);
+  colors = append(colors, lips.c);
   g.setAttribute('position', new T.BufferAttribute(points, 3));
   g.setAttribute('color', new T.BufferAttribute(colors, 3));
   g.setIndex(ix);
   g.computeVertexNormals();
   const rock = new T.Mesh(g, kit.mat.strata);
   rock.name = 'Gneiss wall';
-  rock.receiveShadow = close;
-  rock.castShadow = close;
+  rock.receiveShadow = true;
+  rock.castShadow = true;
   const strips = partition(rock);
   parent.add(...strips);
-  return { strips, plants };
+  return { strips, plants: lips.plants };
 }
 
 export function vegetation(kit: Kit, batch: Batch, p: XYZ, size: number, rand: () => number, strands = 32) {
@@ -282,40 +284,49 @@ export function createCliff(kit: Kit, scene: T.Scene) {
   scene.add(root);
   root.name = 'The north escarpment';
   const noise = joints();
-  const { strips: near, plants } = sheets(kit, root, noise, -68, 27, -38, 64, 316, 286, true);
-  sheets(kit, root, noise, -319, 237, -321, 65, 175, 122, false);
-  const rand = random(412),
-    chunks: T.Group[] = [];
-  // Reserve the large scans for buttresses below the reachable wall.
-  for (let k = 0; k < 2; k++) {
-    const group = new T.Group();
-    root.add(group);
-    chunks.push(group);
-    const b = new Batch();
-    for (let i = 0; i < (k === 0 ? 18 : 22); i++) {
-      const z = (rand() - 0.55) * 154 - 17;
-      const y0 = k === 0 ? -62 + rand() * 68 : -235 + rand() * 258;
-      const l = (k === 0 ? 10.3 : 19.2) * (0.54 + rand() * 1.1);
-      const y = Math.min(y0, -7 - l * 1.51);
-      const type = rand() < 0.6 ? 'outcrop' : 'fault';
-      const x = wallX(y, z) - 0.85 * l + rand() * 0.35;
-      b.put(
-        kit.scans[type],
-        'strata',
-        [x, y, z],
-        [l * 1.39, l * (1.46 + rand()), l * (1.52 + rand())],
-        [rand() * 0.48 - 0.24, A + (rand() - 0.5) * 1.7, rand() * 0.38 - 0.17],
-        rand() < 0.48 ? 0xd1cbc1 : 0xa5a1a0
-      );
+  const { strips: near, plants } = sheets(kit, root, noise, -68, 27, -38, 64, 316, 286);
+  const chunks = [new T.Group(), new T.Group()];
+  root.add(...chunks);
+  // The surveys place each buttress at a fixed height on the wall.
+  // Move their roots inward to meet the new slope in deep gullies.
+  function anchor(land: Ground) {
+    const sample = ({ geometry }: T.Mesh) =>
+      land.includeRoofs(geometry.attributes.position.array, geometry.index!.array);
+    near.forEach(sample);
+    const rand = random(412);
+    for (const [k, group] of chunks.entries()) {
+      const b = new Batch();
+      for (let i = 0; i < (k === 0 ? 18 : 22); i++) {
+        const z = (rand() - 0.55) * 154 - 17;
+        const y0 = k === 0 ? -62 + rand() * 68 : -235 + rand() * 258;
+        const l = (k === 0 ? 10.3 : 19.2) * (0.54 + rand() * 1.1);
+        const y = Math.min(y0, -7 - l * 1.51);
+        const type = rand() < 0.6 ? 'outcrop' : 'fault';
+        let x = wallX(y, z) + rand() * 0.35;
+        for (const side of [0, -0.65, 0.65]) {
+          while (x > -64 && land.ridge(x, z + side * l) < y) x -= 1;
+        }
+        b.put(
+          kit.scans[type],
+          'strata',
+          [x - 0.93 * l, y, z],
+          [l * 1.39, l * (1.46 + rand()), l * (1.52 + rand())],
+          [rand() * 0.48 - 0.24, A + (rand() - 0.5) * 1.7, rand() * 0.38 - 0.17],
+          rand() < 0.48 ? 0xd1cbc1 : 0xa5a1a0
+        );
+      }
+      const meshes = b.bake(kit, group, false, false);
+      // Only the permanent blocks can stop a mount at every quality.
+      if (k === 0) meshes.forEach(sample);
     }
-    b.bake(kit, group, false, false);
+    const foreground = new Batch();
+    for (const point of plants) {
+      if (rand() < 0.52) vegetation(kit, foreground, point, 0.32 + rand() * 0.57, rand, 18);
+    }
+    foreground.bake(kit, root);
   }
-  const foreground = new Batch();
-  for (const point of plants) {
-    if (rand() < 0.52) vegetation(kit, foreground, point, 0.32 + rand() * 0.57, rand, 18);
-  }
-  foreground.bake(kit, root);
   return {
+    anchor,
     setQuality(level: number) {
       chunks[1].visible = level > 0;
       for (const face of near) face.castShadow = level >= 2;

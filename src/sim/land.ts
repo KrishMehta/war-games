@@ -63,23 +63,44 @@ export class Ground {
     return Math.max(-274, y);
   }
 
+  // East of the crest the original climbing wall stands over a talus
+  // slope. Keep its profile through the switchbacks, then break the
+  // shoulders into spurs as the ridge falls into the valley.
   ridge(x: number, z: number) {
-    const span = Math.abs(z + 36);
-    const front = -32 - 11 * ease((-z - 18) / 13) - Math.max(0, span - 62) * 0.34;
-    const inland = front - x;
-    return 50.4 + Math.min(inland * (inland < 0 ? 1.66 : 0.68), 51)
-      + (5 * Math.sin(z * 0.06) + 11 * Math.sin(x * 0.054)) * ease(inland / 48);
+    const outside = Math.max(0, z - 15, -z - 81, -x - 48, x + 1);
+    const exposed = ease(outside / 42);
+    const fold = Math.sin(x * 0.053 + z * 0.034) + 0.64 * Math.cos(z * 0.091 - x * 0.023);
+    const spur = Math.sin(x * 0.124 - z * 0.097) + 0.72 * Math.cos(z * 0.199 + x * 0.064);
+    const joint = Math.abs(Math.sin(z * 0.136 + 0.088 * x + 1.4 * fold));
+    const offset = exposed * (fold * 7.3 + spur * 3.2 - 4.3 * joint);
+    const run = Math.max(0, Math.abs(z + 47) - 67);
+    const east = -4.66 - x + offset * (1 - 0.6 * ease((x + 40) / 28)) - run * 0.19;
+    const face = east < 0 ? -3 - 37 * (Math.sqrt(0.7 - east) - Math.sqrt(0.7)) : 1.97 * east - 3;
+    const inland = -x - 32.2 - 12.7 * ease((-z - 24) / 15);
+    const crest = 50.6 + 0.697 * Math.max(0, inland)
+      - 0.023 * Math.max(0, -x - 131 - offset * 0.45) ** 2
+      + exposed * (13 * fold + 5.2 * spur - 7 * joint + 3.3 * Math.sin(x * 0.34 + z * 0.27));
+    const ridge = Math.min(crest, face) - 0.0134 * run * run;
+    // The northern spur folds around the far end of the meadow.
+    const shoulder = 61 + 2.6 * spur - 0.032 * Math.max(0, Math.abs(z + 119) - 20) ** 2
+      - 0.031 * Math.max(0, -x - 59) ** 2 - 0.094 * Math.max(0, x + 37) ** 2;
+    const h = Math.max(ridge, shoulder);
+    const beds = Math.sin(0.38 * h + 0.09 * z - 0.13 * x + fold);
+    return h + exposed * (1.53 * beds + 1.12 * Math.sin(x * 0.43 - z * 0.51 + 2.8 * joint));
   }
 
   terrain(x: number, z: number) {
     const base = this.base(x, z);
-    if (this.frontier) return base;
-    if (x >= 92 || x < -310 || z > 237 || z < -319) return base;
-    const end = Math.min((x + 310) / 120, (237 - z) / 110, (319 + z) / 110);
+    if (this.frontier || x >= 100 || x < -310 || z > 237 || z < -319) return base;
     let h = this.ridge(x, z);
-    if (z < -25 && z > -99 && x > -40 && x < -12) h = Math.max(51.1, h);
-    if (x > -4 && x < 78) h = Math.max(h, -8 - (x + 4) * 3.8);
-    return Math.max(base, mix(base, h, ease(end)));
+    // The grass and paving overhang the wall. Follow the narrowing
+    // presentation field and the rounded eastern buttress beneath it.
+    if (z <= -26.09 && z >= -136.09 && x >= -59.6 && x < -10) {
+      const s = -z - 26.09;
+      const edge = -21.882 + 0.72 * ease(s / 12) + 10.9 * ease((s - 9.3) / 12) - 24.3 * ease((s - 31) / 33);
+      if (x <= edge) h = Math.max(h, 51.1 + 2.16 * ease((s - 32) / 34) + 4 * ease((-x - 38.6) / 17));
+    }
+    return Math.max(base, h);
   }
 
   top(x: number, z: number, extra = 0) {
