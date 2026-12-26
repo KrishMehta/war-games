@@ -35,6 +35,7 @@ export class Hud {
   private previous = '';
   private lastPaint = -1;
   private lastMarks: Marker[] = [];
+  private projection?: { run: Sortie; camera: PerspectiveCamera };
   private header = 0;
   private corners: { x: number; y: number; side: number }[] = [];
 
@@ -50,6 +51,7 @@ export class Hud {
       x: Math.min(air.width ? air.left : innerWidth, dash.width ? dash.left : innerWidth),
       y: air.height ? air.top : dash.top, side: -1
     });
+    if (!hud.hidden && this.projection) this.markers(this.projection.run, this.projection.camera);
   });
 
   constructor(private input: Controls) {}
@@ -81,6 +83,7 @@ export class Hud {
         touchKey('pass', 'Pass') + touchKey('signal', 'Signal') + touchKey('power', 'Power') +
         touchKey('strike', 'Intercept') : run.border ? touchKey('follow', 'Follow') +
         (run.mode === 'night' ? touchKey('signal', 'Call') : '') : run.landing ? touchKey('land', 'Land') : ''}</div>`;
+    this.projection = undefined;
     this.layout.disconnect();
     for (const el of document.querySelectorAll('#hud, .top-left, .top-right, #bearings, .gauge, #stick, #air-keys, #right-pad')) {
       this.layout.observe(el);
@@ -443,7 +446,7 @@ export class Hud {
         write('area', lesson ? 'Flight lesson' : 'Basgiath');
         write('objective', lesson ? ['Bank', 'Dive', 'Climb', 'Surge'][goal] : 'Free flight');
         if (lesson) text = [k.turn + '   Bank into a turn', dive + '   Pitch down to dive',
-          lift + '   Pull out and climb', k.surge + '   Surge'][goal] ?? '';
+          lift + '   Pull out and climb', mobile ? 'Hold Surge to accelerate' : k.surge + '   Surge'][goal] ?? '';
         else if (run.time < 9) text = mobile ? 'Drag the sky to look around' :
           this.input.device === 'pad' ? 'Right stick   Look around' : 'A / D  Bank    ·    W / S  Dive & climb    ·    Shift  Surge';
       }
@@ -453,6 +456,9 @@ export class Hud {
       write('height', Math.max(0, Math.round(f.clearance)) + ' m  clear');
       hud.querySelector<HTMLElement>('.gauge i')!.style.width = 100 * f.effort + '%';
     }
-    if (this.marks.length || this.lastMarks.length) this.markers(run, camera);
+    if (this.marks.length || this.lastMarks.length) {
+      this.projection ??= { run, camera };
+      this.markers(run, camera);
+    }
   }
 }
