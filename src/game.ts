@@ -106,7 +106,7 @@ class Game {
     menu.innerHTML = content;
     hud.hidden = !flying;
     touch.hidden = !flying || this.input.device !== 'touch';
-    this.focus(0);
+    this.focus(name === 'controls' ? this.buttons().findIndex(b => b.getAttribute('aria-pressed') === 'true') : 0);
   }
 
   private home() {

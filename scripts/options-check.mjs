@@ -28,10 +28,14 @@ try {
   await shot('custom');
   assert.deepEqual(await read(), { ...values, muted: true, invert: true, reduced: true, quality: 'low' });
   await click('controls');
+  const focusedTab = () => page.locator('.manual nav button[aria-pressed="true"].active').getAttribute('data-act');
+  assert.equal(await focusedTab(), phone ? 'device-touch' : 'device-keys');
   await shot('controls');
   await click('device-pad');
+  assert.equal(await focusedTab(), 'device-pad');
   await shot('pad');
   await click('device-touch');
+  assert.equal(await focusedTab(), 'device-touch');
   await shot('touch');
   await click('close-controls');
   assert.equal(await screen(), 'settings');

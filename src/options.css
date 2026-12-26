@@ -33,7 +33,9 @@
 }
 .ledger nav button { border-bottom: 1px solid transparent; }
 .ledger nav [aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
-.ledger footer button.active, .ledger nav button.active, .go-back.active { color: var(--lit); text-decoration: underline; text-underline-offset: .4em; }
+.ledger nav button.active { color: var(--lit); text-shadow: 0 0 10px #ebaf5770; }
+.ledger nav button.active[aria-pressed="false"] { outline: 1px solid #ba945e88; outline-offset: 3px; }
+.ledger footer button.active, .go-back.active { color: var(--lit); text-decoration: underline; text-underline-offset: .4em; }
 .manual .spread { margin-block: 2dvh; }
 .mapping { min-height: 2em; }
 .credits .go-back { margin: 0 auto; }
