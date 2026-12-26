@@ -200,8 +200,9 @@ export class View {
     if (title) {
       for (const [i, index] of [8, 1, 10].entries()) {
         if (index === f.index) continue;
-        const x = ((t * 13.5 + 97) % 358) - 114;
-        const p = translate(f, 0.78, 147 + i * 19, x - 29 * i, 10 + 4.3 * i + Math.cos(t * 0.72 + i) * 1.8);
+        // Wrap beyond both edges, even on a wide landscape phone.
+        const x = ((t * 18.5 + 290) % 537) - 342;
+        const p = translate(f, 0.78, 147 + i * 19, x - 29 * i, -12.5 + 4.1 * i + Math.cos(t * 0.72 + i) * 1.8);
         flock.wingman(index, dt, { ...p, yaw: PI * 0.72, pitch: 0.04, roll: -0.12 }, t, camera);
       }
     }
@@ -244,7 +245,8 @@ export class View {
     this.keeps?.update(clock, camera, age >= 0 ? 3 : -1, Math.max(0, age), this.air, reduced);
     if (battle) this.lightning.update(battle.lightning, battle.impact, camera, reduced, false, battle.origin);
     else this.lightning.update(age, spire, camera, reduced, true, rescue?.origin);
-    this.signals.update(flock, run.match?.drill ? undefined : run.match);
+    if (title) this.signals.parade(flock.mount(f.index === 8 ? 1 : 8), t);
+    else this.signals.update(flock, run.match?.drill ? undefined : run.match);
     if (run.result && run.match && (run.match.eggCarrier || run.result.title === 'Flag captured')) {
       const victory = run.result.won;
       const subject = victory ? run.match.eggCarrier! : run.match.carrier;

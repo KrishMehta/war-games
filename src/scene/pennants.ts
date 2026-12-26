@@ -141,6 +141,19 @@ export class Signals {
     scene.add(this.root);
   }
 
+  parade(leader: Mount | undefined, time: number) {
+    const seat = leader?.tack?.seat;
+    this.root.visible = !!seat;
+    if (!seat) return;
+    for (const colour of this.pennants) colour.root.visible = false;
+    const flag = this.flag.root;
+    flag.position.set(0.73, 2.93, -0.44);
+    seat.localToWorld(flag.position);
+    seat.getWorldQuaternion(flag.quaternion).multiply(this.orientation.setFromEuler(tip));
+    flag.scale.setScalar(1.53);
+    this.flag.wave(time);
+  }
+
   update(flock: Flock, match?: Match) {
     this.root.visible = !!match;
     if (!match) return;
