@@ -103,17 +103,35 @@ test('an incorrect signal costs flight and search time and leaves the egg in pla
   assert.ok(!m.result);
 });
 
+test('only the watch the defenders turned to is a confirmed signal', () => {
+  const m = match();
+  m.mark = 0;
+  assert.equal(m.clue, false);
+  m.guardsBroke = true;
+  assert.ok(m.clue);
+  m.mark = 1;
+  m.feints[1] = true;
+  assert.equal(m.clue, false);
+  m.mark = 0;
+  m.command('signal');
+  assert.equal(m.clue, false);
+});
+
 test('a diversion draws hunters and a close intercept breaks an attack', () => {
   const m = match();
   advanceTo(m, 1);
+  assert.equal(m.defense, 'draw');
   m.command('strike');
+  assert.equal(m.defense, '');
   step(m);
   assert.ok(m.rivals.some(u => u.intent === 'bait'));
   const b = match();
   advanceTo(b, 2.25);
   b.command('pass');
   advanceTo(b, 5.1);
+  assert.equal(b.defense, 'intercept');
   b.command('strike');
+  assert.equal(b.defense, '');
   step(b);
   assert.equal(b.counters, 1);
   assert.ok(b.rivals.some(u => u.intent === 'break'));

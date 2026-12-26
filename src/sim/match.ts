@@ -8,6 +8,7 @@ import type { Result } from './play';
 import { Rescue, spire, type Memory } from './rescue';
 
 export const duration = 180;
+const powerRange = [152, 0, 0, 167, 99, 113];
 export { spire };
 export const names: string[] = [...presets.map(p => p.name.split(' ')[0]), 'Kite', 'Rook', 'Flint', 'Nettle'];
 export const skills = [
@@ -20,7 +21,7 @@ export const skills = [
   ['Erase', 'Make the lead pursuers forget the last exchange.'],
   ['Screen', 'Hold formation so the escorts can block the next attack.'],
   ['Shadows', 'Veil the carrier, breaking enemy sightlines.'],
-  ['Rally', 'Bring a second escort in close to guard the flag.'],
+  ['Rally', 'Rally the escorts to slow the capture of your flag.'],
   ['Farsight', 'See an early response from the guards at long range.']
 ] as const;
 
@@ -259,6 +260,24 @@ export class Match {
       names[this.carrier.index] + ' carries the flag.', 2.45);
   }
 
+  // The instructor and the action use the same sightlines, reach and cooldowns.
+  private inReach(u: Wingman) {
+    const range = powerRange[this.f.index];
+    return distance(this.f, u) < range && this.land.visible(this.f, u);
+  }
+
+  get powerReady() {
+    if (this.power) return false;
+    if (this.f.index === 1) return this.retrieval;
+    if (powerRange[this.f.index]) return this.rivals.some(u => this.inReach(u));
+    return true;
+  }
+
+  get clue() {
+    // A previously visited decoy can still be in view after the guards turn.
+    return this.guardsBroke && this.mark === this.hiding && this.signal < 0;
+  }
+
   private usePower() {
     const i = this.f.index;
     if (this.power) return this.say('Recover for ' + this.power + ' s.');
@@ -277,8 +296,8 @@ export class Match {
       this.spotted = this.time + 16;
       this.say('Farsight   Watch for the turn from farther out.', 3);
     } else {
-      const range = [152, 0, 0, 167, 99, 113][i];
-      const close = this.rivals.filter(u => distance(this.f, u) < range && this.land.visible(this.f, u));
+      const range = powerRange[i];
+      const close = this.rivals.filter(u => this.inReach(u));
       if (!close.length) return this.say('Close to within ' + range + ' m of a pursuer.');
       for (const u of close) u.staggered = this.time + (i === 5 ? 6 : 8);
       this.danger = Math.max(0, this.danger - 0.31);
@@ -288,8 +307,7 @@ export class Match {
     if (i !== 10) this.say(skills[i][0] + '   ·   ' + skills[i][1], 3.8);
   }
 
-  private intercept() {
-    if (this.cooldown) return this.say('Regroup for ' + this.cooldown + ' s.');
+  private interceptTarget() {
     const f = this.f;
     let opponent: Wingman | null = null;
     let best = 1e6;
@@ -299,6 +317,23 @@ export class Match {
       if (u.staggered > this.time || d > 114 || (!canScreen && aim(f, u) > 0.91) || !this.land.visible(f, u)) continue;
       if (d < best) { opponent = u; best = d; }
     }
+    return opponent;
+  }
+
+  private canDivert(r: Wingman) {
+    return distance(r, this.f) < 222 && r.staggered <= this.time &&
+      r.intent !== 'defend' && r.intent !== 'cut off' && this.land.visible(this.f, r);
+  }
+
+  get defense() {
+    if (this.cooldown) return '';
+    if (this.interceptTarget()) return 'intercept';
+    return this.holder >= 0 && this.rivals.some(u => this.canDivert(u)) ? 'draw' : '';
+  }
+
+  private intercept() {
+    if (this.cooldown) return this.say('Regroup for ' + this.cooldown + ' s.');
+    const opponent = this.interceptTarget();
     if (opponent) {
       opponent.staggered = this.time + 8.4;
       this.danger = Math.max(0, this.danger - 0.35);
@@ -308,8 +343,7 @@ export class Match {
       this.chime('hit', opponent);
       this.say(names[opponent.index] + ' broke off. The flag is clear.', 2.5);
     } else {
-      const near = this.rivals.filter(r => distance(r, f) < 222 && r.staggered <= this.time &&
-        r.intent !== 'defend' && r.intent !== 'cut off' && this.land.visible(f, r));
+      const near = this.rivals.filter(r => this.canDivert(r));
       if (!near.length) return this.say('Move within 222 m of a flag hunter to draw them off.');
       for (const u of near) u.diverted = this.time + 8.2;
       this.lure = this.time + 8.2;

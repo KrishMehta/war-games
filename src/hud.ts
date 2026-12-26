@@ -223,7 +223,7 @@ export class Hud {
     return '';
   }
 
-  private defense(b: Battle) {
+  private defense(b: Battle, inverted: boolean) {
     const phone = this.input.device === 'touch', k = keys[this.input.device];
     const [lure, signal, bolt, hit] = phone ? ['Draw', 'Blade', 'Bolt', 'Strike'] : [k.pass, k.signal, k.power, k.strike];
     const phase = b.stopped ? 'aim' : b.witness || b.mourning || b.crossing ? 'watch' : '';
@@ -254,7 +254,7 @@ export class Hud {
       const offset = b.arc;
       const horizontal = Math.abs(offset.x) >= Math.abs(offset.y);
       const course = horizontal ? offset.x < 0 ? 'right' : 'left' : offset.y < 0 ? 'down' : 'up';
-      const key = horizontal ? offset.x < 0 ? 'D' : 'A' : offset.y < 0 ? 'W' : 'S';
+      const key = horizontal ? offset.x < 0 ? 'D' : 'A' : (offset.y < 0) !== inverted ? 'W' : 'S';
       return (this.input.device === 'keys' ? key : 'Stick') + '   Guide the fork ' + course;
     }
     if (phase) return '';
@@ -313,7 +313,7 @@ export class Hud {
         timer = clock(32 - r.age);
         break;
       case 'attack':
-        line = r.age < 2.7 ? 'Violet   “He’s going to jump!”' : 'Andarna   “Call me. I can hold this moment.”';
+        line = r.age < 2.7 ? 'Violet   “He’s going to jump!”' : 'Andarna   “Call me when he falls.”';
         title = 'An attack in the air';
         break;
       case 'fall':
@@ -398,7 +398,7 @@ export class Hud {
     const looking = m.mark !== -1 && m.signal === -1 && !m.intel.has(m.mark);
     // The nose still points at the old watch for a moment after Focus.
     // Only ask for a course change while that watch remains selected.
-    const hint = looking && m.guardsBroke && m.feints[m.mark] ?
+    const hint = looking && m.clue ?
       k.signal + '   Relay ' + towers[m.mark].name :
       looking && m.focus === m.mark ? m.feints[m.mark] ? k.target + '   Change watch' : 'Draw closer. Watch the guards.' :
       canPass ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
@@ -433,7 +433,7 @@ export class Hud {
       } else if (run.dive || run.match?.practice) {
         text = this.drill(run, inverted);
       } else if (run.battle) {
-        text = this.defense(run.battle);
+        text = this.defense(run.battle, inverted);
         this.lastMarks = run.battle.markers();
       } else if (run.border) {
         text = this.border(run.border);
