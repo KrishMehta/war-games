@@ -61,7 +61,7 @@ export async function relay(game, start = 'brief', launch = 'launch') {
 }
 
 async function match() {
-  const game = await browserGame({ url: process.env.URL });
+  const game = await browserGame({ tutorials: false, url: process.env.URL });
   const { go, advance, screen, page, shot, errors, close } = game;
   try {
     await go();

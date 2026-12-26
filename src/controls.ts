@@ -2,10 +2,10 @@ import type { Settings } from './progress';
 import { clamp, damp } from './sim/course';
 import { idle, type Command, type Pilot } from './sim/flight';
 
-export type Action = Command | 'pause' | 'retry' | 'back' | 'center' | 'next' | 'prev' | 'accept' | 'left' | 'right';
+export type Action = Command | 'pause' | 'retry' | 'back' | 'center' | 'next' | 'prev' | 'accept' | 'left' | 'right' | 'skip-tip';
 const keys: Record<string, Action> = {
   KeyE: 'pass', KeyQ: 'signal', Space: 'strike', KeyT: 'power', KeyF: 'target', KeyL: 'land',
-  Escape: 'back', KeyP: 'pause', KeyR: 'retry', KeyC: 'center', Enter: 'accept'
+  Escape: 'back', KeyP: 'pause', KeyR: 'retry', KeyC: 'center', Enter: 'accept', KeyH: 'skip-tip'
 };
 const padActions: Record<number, Action> = {
   0: 'strike', 1: 'back', 2: 'pass', 3: 'signal', 4: 'target', 5: 'power', 8: 'retry', 9: 'pause',

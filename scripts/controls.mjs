@@ -42,3 +42,27 @@ export async function touchControls(page) {
   };
   return { down, up, tap };
 }
+
+// A browser may have no physical controller. Only the public Gamepad API
+// is substituted. Menus and flight use the game's normal polling code.
+export const installPad = page => page.addInitScript(() => {
+  const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  window.inputPad = pad;
+  Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+});
+
+export function gamepadControls({ page, advance }) {
+  const hold = async (i, pressed) => {
+    await page.evaluate(([idx, active]) => {
+      window.inputPad.buttons[idx] = { pressed: active, value: active ? 1 : 0 };
+    }, [i, pressed]);
+    await advance(3);
+  };
+  const tap = async i => {
+    await hold(i, true);
+    await hold(i, false);
+  };
+  const axis = async (i, v) => page.evaluate(([k, a]) => { window.inputPad.axes[k] = a; }, [i, v]);
+  return { hold, tap, axis };
+}

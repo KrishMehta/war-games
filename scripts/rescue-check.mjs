@@ -5,7 +5,7 @@ import { touchControls, waitFor } from './controls.mjs';
 import { relay, untilFlying } from './match-check.mjs';
 
 const phone = process.argv.includes('--phone');
-const game = await browserGame({ phone, url: process.env.URL, out: '.work/' + (phone ? 'story-touch' : 'story') });
+const game = await browserGame({ tutorials: false, phone, url: process.env.URL, out: '.work/' + (phone ? 'story-touch' : 'story') });
 const { page, go, click, advance, shot, screen, close, errors } = game;
 const key = page.keyboard;
 const touch = phone && await touchControls(page);

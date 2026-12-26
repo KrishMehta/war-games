@@ -7,7 +7,7 @@ import notices from '../notices/Gauntlet-credits.txt?url';
 import license from '../notices/Gauntlet-MIT.txt?url';
 
 export type Slider = 'master' | 'music' | 'effects' | 'wind' | 'sensitivity';
-export type Switch = 'invert' | 'muted' | 'reduced' | 'quality';
+export type Switch = 'tutorials' | 'invert' | 'muted' | 'reduced' | 'quality';
 
 export function readout(s: Settings, name: Switch) {
   if (name === 'quality') return { high: 'High', low: 'Low', auto: 'Auto' }[s.quality];
@@ -33,6 +33,7 @@ export function options(s: Settings, memory: boolean) {
     <div class="spread">
       <section><small>Flight</small>${volume('sensitivity', 'Sensitivity')}
         ${toggle('invert', 'Invert Y')}${toggle('reduced', 'Reduced motion')}${toggle('quality', 'Graphics')}
+        ${toggle('tutorials', 'In-flight tutorials')}
         <button data-act="controls" class="option">Flight controls ${icon('aim')}</button>
       </section>
       <section><small>Sound</small>${volume('master', 'Master')}${volume('music', 'Music')}
@@ -52,10 +53,12 @@ const keys = {
 const tasks = ['Bank', 'Dive / climb', 'Surge / brake', 'Free look', 'Recenter', 'Follow course · hold',
   'Next target', 'Land / take off', 'Take / pass / catch', 'Relay / hail', 'Intercept / strike', 'Ability / stop time', 'Pause', 'Retry'];
 
-export function commands(device: Device) {
+export function commands(device: Device, inverted: boolean) {
+  const pitch = device === 'keys' ? inverted ? 'S / W' : 'W / S' : inverted ? 'Stick ↓ / ↑' : 'Stick ↑ / ↓';
+  const skip = device === 'keys' ? 'H' : device === 'pad' ? 'D-pad →' : 'Skip tip';
   const tab = (d: Device, title: string) => `<button data-act="device-${d}" aria-pressed="${device === d}">${title}</button>`;
   const group = (i: number) => tasks.slice(i, i + 7).map((task, j) =>
-    `<div class="mapping"><span>${task}</span><strong>${keys[device][i + j]}</strong></div>`).join('');
+    `<div class="mapping"><span>${task}</span><strong>${i + j === 1 ? pitch : keys[device][i + j]}</strong></div>`).join('');
   const battle = device === 'touch' ? 'Draw, Blade, Fire and Bolt' : device === 'pad' ? 'X, Y, A and RB' : 'E, Q, Space and T';
   return `<section class="ledger manual">
     <h2>Flight controls</h2>
@@ -63,7 +66,7 @@ export function commands(device: Device) {
     <div class="spread"><section>${group(0)}</section><section>${group(7)}</section></div>
     <p>${device === 'keys' ? 'You can also steer by dragging with the left mouse button. ' : ''}
       In Resson, use ${battle} to draw off wyverns, call a blade, breathe fire and channel lightning, respectively.</p>
-    <footer>${back('close-controls')}<span>Hold the brake on final approach in free flight.</span></footer>
+    <footer>${back('close-controls')}<span>Skip a tutorial hint with ${skip}.</span></footer>
   </section>`;
 }
 

@@ -70,6 +70,6 @@ export class BattleLesson {
     if (b.charge) return prompt('recharge-bolt', 'follow', 'Let lightning recharge',
       'Stay on course for another pass over the marked roof.');
     return prompt('line-up-venin', 'follow', 'Line up the next strike',
-      'Face a roof within 202 m for a gold mark or use Focus to switch.');
+      'Face a roof within 202 m for a gold mark. Use {focus} to switch roofs.');
   }
 }

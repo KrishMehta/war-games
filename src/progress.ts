@@ -1,17 +1,19 @@
 import type { Memory } from './sim/rescue';
 import { clamp } from './sim/course';
 import { presets } from './rider/pose';
+import { courseIds, type Course } from './tutorial/courses';
 
 export const KEY = 'war-games.v1';
 export const defaults = {
   sensitivity: 1, invert: false, reduced: false, master: 0.8, music: 0.58, effects: 0.84, wind: 0.6,
-  muted: false, quality: 'auto' as 'auto' | 'low' | 'high'
+  tutorials: true, muted: false, quality: 'auto' as 'auto' | 'low' | 'high'
 };
 export type Settings = typeof defaults;
 export type Save = {
   settings: Settings;
   rider: number;
   lesson: boolean;
+  learned: Course[];
   victory: boolean;
   arrived: boolean;
   endings: string[];
@@ -23,7 +25,7 @@ export type Save = {
 };
 
 export class Journal {
-  data: Save = { settings: { ...defaults }, rider: 0, lesson: false, victory: false, arrived: false,
+  data: Save = { settings: { ...defaults }, rider: 0, lesson: false, learned: [], victory: false, arrived: false,
     endings: [], checkpoint: '', seed: 1, best: 0 };
   memory = false;
 
@@ -59,8 +61,9 @@ export class Journal {
         s.checkpoint = 'rescue';
         s.rescue = m;
       } else if (source.checkpoint === 'rescue') s.checkpoint = 'match';
+      if (Array.isArray(source.learned)) s.learned = courseIds.filter(id => source.learned.includes(id));
       const opts = source.settings ?? {};
-      for (const key of ['invert', 'reduced', 'muted'] as const) {
+      for (const key of ['invert', 'reduced', 'muted', 'tutorials'] as const) {
         if (typeof opts[key] === 'boolean') s.settings[key] = opts[key];
       }
       for (const key of ['music', 'master', 'wind', 'effects'] as const) {
@@ -71,6 +74,12 @@ export class Journal {
     } catch {
       // Leave a corrupt save alone until the player makes a new choice.
     }
+  }
+
+  learn(course: Course) {
+    if (this.data.learned.includes(course)) return;
+    this.data.learned.push(course);
+    this.save();
   }
 
   saveRescue(m: Memory) {

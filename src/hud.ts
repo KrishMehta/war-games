@@ -1,6 +1,8 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 
 import type { Controls } from './controls';
+import type { Coach } from './tutorial/coach';
+import { Overlay } from './tutorial/overlay';
 import { icon } from './glyphs';
 import { holdTime, type Rescue } from './sim/rescue';
 import { clamp } from './sim/course';
@@ -36,6 +38,8 @@ export class Hud {
   private lastPaint = -1;
   private lastMarks: Marker[] = [];
   private projection?: { run: Sortie; camera: PerspectiveCamera };
+  private instructor = new Overlay(hud, touch);
+  private panel?: DOMRect;
   private header = 0;
   private corners: { x: number; y: number; side: number }[] = [];
 
@@ -45,6 +49,11 @@ export class Hud {
     const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     const stick = rect('#stick'), gauge = rect('.gauge'), air = rect('#air-keys'), dash = rect('#right-pad');
     this.header = Math.max(rect('.top-left').bottom, rect('.top-right').bottom, rect('#bearings').bottom);
+    if (hud.classList.contains('guided') && this.projection?.run.border) {
+      this.header = Math.max(this.header, rect('#call').bottom);
+    }
+    const panel = rect('#tutorial');
+    this.panel = panel.height ? panel : undefined;
     this.corners = [];
     if (stick.width) this.corners.push({ x: Math.max(stick.right, gauge.right), y: gauge.height ? gauge.top : stick.top, side: 1 });
     if (air.height || dash.height) this.corners.push({
@@ -83,9 +92,10 @@ export class Hud {
         touchKey('pass', 'Pass') + touchKey('signal', 'Signal') + touchKey('power', 'Power') +
         touchKey('strike', 'Intercept') : run.border ? touchKey('follow', 'Follow') +
         (run.mode === 'night' ? touchKey('signal', 'Call') : '') : run.landing ? touchKey('land', 'Land') : ''}</div>`;
+    this.instructor.mount();
     this.projection = undefined;
     this.layout.disconnect();
-    for (const el of document.querySelectorAll('#hud, .top-left, .top-right, #bearings, .gauge, #stick, #air-keys, #right-pad')) {
+    for (const el of document.querySelectorAll('#hud, .top-left, .top-right, #bearings, .gauge, #stick, #air-keys, #right-pad, #tutorial, #call')) {
       this.layout.observe(el);
     }
     if (run.match || run.border || run.battle || run.dive) {
@@ -139,7 +149,9 @@ export class Hud {
           else bottom = Math.min(bottom, above);
         }
       }
-      py = Math.min(py, bottom);
+      const panel = this.panel;
+      if (panel && px + half > panel.left && px - half < panel.right) bottom = Math.min(bottom, panel.top - 12);
+      py = Math.max(top, Math.min(py, bottom));
       const occupied = (y: number) => used.some(([a, b, w]) => Math.abs(a - px) < w + half && Math.abs(y - b) < 23);
       if (occupied(py)) {
         if (!m.active) continue;
@@ -181,7 +193,7 @@ export class Hud {
     if (m) {
       read('pressure').hidden = true;
       write('objective', m.holder < 0 ? 'You carry the flag' : m.holderName + ' carries');
-      write('egg', 'Handoffs');
+      write('egg', 'Handoffs · ' + Math.max(0, Math.ceil(35 - m.time)) + 's');
       write('timer', m.passes + ' / 2');
       write('course', 'Formation   ·   Hold ' + k.follow);
       read('bearings').classList.toggle('tracking', this.input.pilot.follow);
@@ -200,7 +212,7 @@ export class Hud {
     return d.pulling ? up + '   Pull up' : down + '   Dive';
   }
 
-  private landing(run: Sortie) {
+  private landing(run: Sortie, inverted: boolean) {
     const l = run.landing!;
     const pad = this.input.device === 'pad';
     const phone = this.input.device === 'touch';
@@ -218,7 +230,7 @@ export class Hud {
     if (l.phase === 'approach' && !l.committed) return (phone ? 'Brake' : pad ? 'LT' : 'B') + '   Hold to land';
     if (l.active) return action ? label : '';
     if (run.time < 5.3) return phone ? 'Drag the sky to look around' : pad ? 'Right stick   Look around' :
-      'A / D  Bank    ·    W / S  Dive & climb    ·    Shift  Surge';
+      `A / D  Bank    ·    ${inverted ? 'S / W' : 'W / S'}  Dive & climb    ·    Shift  Surge`;
     if (run.time < 11 || !l.ready && run.time < 16) return l.ready ? label + ' on the summit' : l.hint;
     return '';
   }
@@ -418,18 +430,18 @@ export class Hud {
     return hint;
   }
 
-  paint(run: Sortie, camera: PerspectiveCamera, inverted: boolean) {
+  paint(run: Sortie, camera: PerspectiveCamera, inverted: boolean, coach: Coach) {
     const { f, goal, launching, mode } = run;
     const mobile = this.input.device === 'touch';
     const k = keys[this.input.device];
     hud.classList.toggle('cinematic', launching);
     touch.hidden = !mobile || launching || !!run.border?.waiting;
     read('commands').hidden = mobile;
-    if (this.lastPaint < 0 || run.time - this.lastPaint > 0.067) {
+    if (this.instructor.changed(coach, this.input.device) || this.lastPaint < 0 || run.time - this.lastPaint > 0.067) {
       this.lastPaint = run.time;
       let text = '';
       if (run.landing) {
-        text = this.landing(run);
+        text = this.landing(run, inverted);
       } else if (run.dive || run.match?.practice) {
         text = this.drill(run, inverted);
       } else if (run.battle) {
@@ -446,11 +458,11 @@ export class Hud {
         const dive = inverted ? k.lift : k.dive;
         const lift = inverted ? k.dive : k.lift;
         write('area', lesson ? 'Flight lesson' : 'Basgiath');
-        write('objective', lesson ? ['Bank', 'Dive', 'Climb', 'Surge'][goal] : 'Free flight');
+        write('objective', lesson ? ['Bank', 'Dive', 'Climb', 'Surge', 'Flight control'][goal] : 'Free flight');
         if (lesson) text = [k.turn + '   Bank into a turn', dive + '   Pitch down to dive',
           lift + '   Pull out and climb', mobile ? 'Hold Surge to accelerate' : k.surge + '   Surge'][goal] ?? '';
         else if (run.time < 9) text = mobile ? 'Drag the sky to look around' :
-          this.input.device === 'pad' ? 'Right stick   Look around' : 'A / D  Bank    ·    W / S  Dive & climb    ·    Shift  Surge';
+          this.input.device === 'pad' ? 'Right stick   Look around' : `A / D  Bank    ·    ${inverted ? 'S / W' : 'W / S'}  Dive & climb    ·    Shift  Surge`;
       }
       write('advice', f.warning && (!run.battle || run.battle.airborne) ? 'Pull up' : f.edge ? 'Turning back into the valley' : text);
       read('advice').classList.toggle('warning', f.warning);
@@ -458,6 +470,7 @@ export class Hud {
       write('height', Math.max(0, Math.round(f.clearance)) + ' m  clear');
       hud.querySelector<HTMLElement>('.gauge i')!.style.width = 100 * f.effort + '%';
     }
+    this.instructor.paint(coach, this.input.device, inverted);
     if (this.marks.length || this.lastMarks.length) {
       this.projection ??= { run, camera };
       this.markers(run, camera);

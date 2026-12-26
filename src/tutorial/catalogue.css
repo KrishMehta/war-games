@@ -1,0 +1,114 @@
+[data-screen="tutorials"] #menu {
+  padding: env(safe-area-inset-top) var(--edge-x) env(safe-area-inset-bottom);
+  background: #060910bd;
+}
+.catalogue {
+  width: min(100%, 148dvh, 52em);
+  margin: auto;
+  padding: 3.9dvh min(3.7vw, 5.6dvh) 1.8dvh;
+  background: radial-gradient(ellipse at 50% 0%, #3a3b4236, transparent 66%),
+    linear-gradient(105deg, #121a23ea, #0b1018dc 53%, #151b21ea);
+  box-shadow: 0 24px 96px #0006;
+  border-block: 1px solid #ba945eaa;
+  font: 440 clamp(16px, min(1.74vw, 3.04dvh), 34px)/1.16 var(--serif);
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-color: #c4ae70a6 transparent;
+}
+.catalogue h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .62em;
+  margin: 0;
+  font-size: 1.8em;
+}
+.catalogue .foil { width: 2.9em; }
+.catalogue p { color: #e4ddcc; font-size: .91em; text-align: center; margin-top: .46em; text-wrap: balance; }
+.lessons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: min(2.8vw, 4.8dvh);
+  margin: 4.8dvh 0 3.2dvh;
+}
+.lessons h3 {
+  color: var(--gold);
+  margin: 0 0 .32em;
+  padding: 0 0 .82em;
+  border-bottom: 1px solid #e6bd8357;
+  font: 580 .72em/1.18 var(--caps);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+.catalogue button {
+  position: relative;
+  text-align: left;
+  gap: .52em;
+  padding-inline: .45em;
+}
+.catalogue button:is(.active, :focus-visible) {
+  color: var(--lit);
+  background: linear-gradient(90deg, #ffda9c21, #ffd69006);
+  box-shadow: inset 2px 0 var(--gold);
+  outline: none;
+}
+.lessons button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: max(44px, 8.1dvh);
+  border-bottom: 1px solid #e6bd832a;
+}
+.lesson-mark {
+  width: .84em;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--lit);
+}
+.lesson-mark:empty::before {
+  content: '';
+  width: .32em;
+  height: .32em;
+  border: 1px solid #c7a96eac;
+  transform: rotate(45deg);
+}
+.lesson-mark .icon { width: 1em; stroke-width: 3; }
+.bond-lessons { grid-auto-flow: column; grid-template-rows: repeat(4, auto); }
+.bond-lessons button { min-height: max(49px, 10dvh); }
+.bond-lessons small { margin-top: .24em; font-size: .63em; letter-spacing: .13em; }
+.catalogue footer {
+  border-top: 1px solid #e6bd8357;
+  padding-top: 1.8dvh;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  font: 550 .76em/1.15 var(--caps);
+  letter-spacing: .04em;
+}
+.catalogue footer button { min-height: max(44px, 6dvh); letter-spacing: inherit; white-space: nowrap; }
+.catalogue footer button:first-child { justify-self: start; }
+.catalogue footer .icon { width: 1.09em; color: var(--gold); }
+.catalogue [data-act="choose-power"] .icon:last-child { transform: rotate(180deg); }
+.catalogue [data-act="toggle-tutorials"] { justify-self: end; }
+.catalogue footer strong { color: var(--lit); min-width: 2.2em; font-weight: 610; }
+.catalogue [aria-pressed="false"] strong { color: var(--ash); }
+@media (max-height: 600px) {
+  .catalogue { width: 100%; padding: 2dvh 2.15vw 1dvh; }
+  .catalogue h2 { font-size: 1.37em; }
+  .catalogue p { margin-top: .2em; }
+  .lessons { margin: 2.1dvh 0 1.4dvh; column-gap: 2.25vw; }
+  .lessons h3 { padding-bottom: .42em; margin-bottom: 0; font-size: .71em; }
+  .lessons button { min-height: min(13.75dvh, 56px); padding-inline: .27em; gap: .32em; }
+  .bond-lessons button { min-height: min(14.6dvh, 64px); }
+  .catalogue footer { padding-top: .7dvh; }
+  .catalogue footer button { min-height: clamp(40px, 11.8dvh, 44px); }
+}
+@media (max-width: 640px) {
+  .catalogue { font-size: 15px; }
+  .catalogue footer { font-size: .78em; letter-spacing: 0; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .lessons { grid-template-columns: 1fr; gap: 1em; }
+  .bond-lessons { grid-auto-flow: row; gap: 0; }
+  .catalogue footer { display: flex; flex-wrap: wrap; justify-content: space-between; }
+}

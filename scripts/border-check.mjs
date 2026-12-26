@@ -46,7 +46,7 @@ export async function leave(game, phone) {
 
 async function check() {
   const phone = process.argv.includes('--phone');
-  const game = await browserGame({ phone, out: '.work/' + (phone ? 'post-touch' : 'post'), url: process.env.URL });
+  const game = await browserGame({ tutorials: false, phone, out: '.work/' + (phone ? 'post-touch' : 'post'), url: process.env.URL });
   const { page, go, advance, shot, click, screen, close, errors } = game;
   try {
     await go();

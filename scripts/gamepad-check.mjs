@@ -1,31 +1,14 @@
 import assert from 'node:assert/strict';
 
 import { browserGame } from './browser.mjs';
-import { waitFor } from './controls.mjs';
+import { gamepadControls, installPad, waitFor } from './controls.mjs';
 import { untilFlying } from './match-check.mjs';
 
-// A browser may have no physical controller. Only the public Gamepad API
-// is substituted. Menus and flight use the game's normal polling code.
-const game = await browserGame({ url: process.env.URL, out: '.work/pad',
-  init: page => page.addInitScript(() => {
-    const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-    window.inputPad = pad;
-    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
-  })
+const game = await browserGame({ tutorials: false, url: process.env.URL, out: '.work/pad',
+  init: installPad
 });
 const { go, page, advance, shot, screen, errors, close } = game;
-const hold = async (i, pressed) => {
-  await page.evaluate(([idx, active]) => {
-    window.inputPad.buttons[idx] = { pressed: active, value: active ? 1 : 0 };
-  }, [i, pressed]);
-  await advance(3);
-};
-const tap = async i => {
-  await hold(i, true);
-  await hold(i, false);
-};
-const axis = async (i, v) => page.evaluate(([k, a]) => { window.inputPad.axes[k] = a; }, [i, v]);
+const { hold, tap, axis } = gamepadControls(game);
 try {
   await go();
   await tap(0);

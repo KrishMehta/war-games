@@ -42,8 +42,13 @@ try {
   await click('brief');
   await click('launch');
   await untilFlying(page);
+  const lesson = id => page.locator('#tutorial[data-waiting="true"][data-tip="' + id + '"]');
+  await lesson('join').waitFor();
   await page.keyboard.down('g');
-  await page.locator('#advice').filter({ hasText: /Take the flag/i }).waitFor({ timeout: 8500 });
+  await lesson('draw').waitFor({ timeout: 8500 });
+  await page.keyboard.press('Space');
+  await lesson('take').waitFor({ timeout: 8500 });
+  assert.match(await lesson('take').innerText(), /Take the flag/i);
   await page.keyboard.press('e');
   await page.locator('#objective').filter({ hasText: /^You carry/ }).waitFor({ timeout: 3000 });
   await audible();

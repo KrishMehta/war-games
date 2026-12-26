@@ -12,17 +12,17 @@ const powerRange = [152, 0, 0, 167, 99, 113];
 export { spire };
 export const names: string[] = [...presets.map(p => p.name.split(' ')[0]), 'Kite', 'Rook', 'Flint', 'Nettle'];
 export const skills = [
-  ['Twin bond', 'Tairn’s call scatters nearby pursuers. Andarna guards the rescue.'],
-  ['Retrieval', 'Draw the flag across a wider gap with a clear sightline.'],
-  ['Ice', 'Chill the wings of pursuing dragons and slow their approach.'],
-  ['Metal', 'Twist the clasps on enemy harnesses to break a grapple.'],
-  ['Force', 'Repel a nearby attacker with a burst of power.'],
-  ['Read', 'At close quarters, read the feint and slip the hunters.'],
-  ['Erase', 'Make the lead pursuers forget the last exchange.'],
-  ['Screen', 'Hold formation so the escorts can block the next attack.'],
-  ['Shadows', 'Veil the carrier, breaking enemy sightlines.'],
-  ['Rally', 'Rally the escorts to slow the capture of your flag.'],
-  ['Farsight', 'See an early response from the guards at long range.']
+  ['Twin bond', `Tairn scatters pursuers within ${powerRange[0]} m. Andarna can still stop time.`],
+  ['Retrieval', 'Take the flag from a rider in sight and in formation up to 90 m away.'],
+  ['Ice', 'Slow pursuing dragons for 11 seconds to give the flag room.'],
+  ['Metal', `Twist harness clasps within ${powerRange[3]} m to break a grapple.`],
+  ['Force', `Repel attackers in sight within ${powerRange[4]} m and lower the danger bar.`],
+  ['Read', `Read the hunters’ moves within ${powerRange[5]} m to evade them for six seconds.`],
+  ['Erase', 'Erase the last exchange. Hunters lose track of the flag for six seconds.'],
+  ['Screen', 'Have the escorts shield the flag from attack for ten seconds.'],
+  ['Shadows', 'Hide the carrier from enemy sight for eight seconds.'],
+  ['Rally', 'Rally the escorts to slow a flag capture for ten seconds.'],
+  ['Farsight', 'Spot the guards’ turn from up to 571 m away for 16 seconds.']
 ] as const;
 
 export type Role = 'escort' | 'strike' | 'guard' | 'hunter' | 'lookout';
@@ -67,6 +67,7 @@ export class Match {
   danger = 0;
   passes = 0;
   counters = 0;
+  drew = false;
   feints = [false, false, false];
   guardsBroke = false;
   private turn = 0;
@@ -136,7 +137,7 @@ export class Match {
 
   checkpoint(): Memory {
     return { seed: this.seed, time: this.time, holder: this.holder, danger: this.danger, passes: this.passes,
-      counters: this.counters, wing: [this.f, ...this.units].map(u => [u.x, u.y, u.z, u.yaw, u.pitch, u.roll, u.speed]) };
+      counters: this.counters, drew: this.drew, wing: [this.f, ...this.units].map(u => [u.x, u.y, u.z, u.yaw, u.pitch, u.roll, u.speed]) };
   }
 
   restore(memory: Memory) {
@@ -149,6 +150,7 @@ export class Match {
     this.time = memory.time;
     this.passes = memory.passes;
     this.counters = memory.counters;
+    this.drew = memory.drew === true;
     this.holder = memory.holder;
     this.danger = memory.danger;
     this.signal = this.hiding;
@@ -505,6 +507,7 @@ export class Match {
         speed = returning ? 30 : 38;
       } else if (u.diverted > t && this.holder >= 0) {
         u.intent = 'bait';
+        this.drew = true;
         goal = translate(this.f, this.f.yaw, 15, side * 11);
         speed = 33.5;
       } else if (u.role === 'guard' && (t < 7 || this.focus >= 0 && distance(this.f, towers[this.focus]) < 616 &&

@@ -5,7 +5,7 @@ import { touchControls, waitFor } from './controls.mjs';
 import { untilFlying } from './match-check.mjs';
 
 const phone = process.argv.includes('--phone');
-const game = await browserGame({ phone, url: process.env.URL, out: '.work/' + (phone ? 'roster-touch' : 'roster') });
+const game = await browserGame({ tutorials: false, phone, url: process.env.URL, out: '.work/' + (phone ? 'roster-touch' : 'roster') });
 const { page, go, click, advance, action, shot, errors, close, screen } = game;
 const touch = phone && await touchControls(page);
 const presets = [

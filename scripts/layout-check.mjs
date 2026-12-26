@@ -38,7 +38,7 @@ function overlaps() {
 }
 
 for (const [width, height] of [[568, 320], [667, 375], [740, 360], [844, 390]]) {
-  const game = await browserGame({ phone: true, width, height, url: process.env.URL, out: '.work/layout/' + width });
+  const game = await browserGame({ tutorials: false, phone: true, width, height, url: process.env.URL, out: '.work/layout/' + width });
   const { go, page, advance, click, errors, shot } = game;
   const touch = await touchControls(page);
   async function inspect(label) {

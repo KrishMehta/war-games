@@ -23,9 +23,32 @@ test('the journal touches only war-games.v1, restores options and rejects malfor
   assert.equal(next.data.settings.music, 0.58);
 });
 
+test('older saves gain tutorials without losing their place and only known lessons are stored once', () => {
+  let record = '{"rider":8,"checkpoint":"choice","victory":true,"settings":{"music":0.32}}';
+  const read = () => new Journal(() => ({
+    getItem: () => record,
+    setItem: (_key: string, data: string) => { record = data; }
+  }));
+  const first = read();
+  assert.ok(first.data.settings.tutorials);
+  assert.deepEqual(first.data.learned, []);
+  first.data.settings.tutorials = false;
+  first.learn('watch');
+  first.learn('watch');
+  first.learn('bond-8');
+  assert.deepEqual(first.data.learned, ['watch', 'bond-8']);
+  record = JSON.stringify({ ...JSON.parse(record), learned: ['unknown', 'bond-11', 'bond-8', 'watch', 'watch'] });
+  const next = read();
+  assert.deepEqual(next.data, first.data);
+  assert.ok(next.data.victory && next.data.rider === 8 && next.data.checkpoint === 'choice');
+  assert.equal(next.data.settings.music, 0.32);
+  assert.ok(!next.data.settings.tutorials);
+});
+
 test('storage denial leaves working in-memory progress', () => {
   const game = new Journal(() => { throw new Error('Denied'); });
   game.data.victory = true;
-  game.save();
+  game.learn('watch');
   assert.ok(game.data.victory && game.memory);
+  assert.deepEqual(game.data.learned, ['watch']);
 });

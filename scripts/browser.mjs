@@ -35,7 +35,7 @@ function stepClock() {
   };
 }
 
-export async function browserGame({ phone = false, url, width, height, controlled = true, out = '.work/views',
+export async function browserGame({ phone = false, url, width, height, controlled = true, out = '.work/views', tutorials = true,
   engine = chromium, channel = 'chrome', init, scale = 1 } = {}) {
   const local = url ? null : await serve();
   const target = url ?? local.url;
@@ -80,6 +80,14 @@ export async function browserGame({ phone = false, url, width, height, controlle
     await page.evaluate(() => document.fonts.ready);
     console.log('Ready', Math.round(performance.now() - start), 'ms');
     if (controlled) await page.evaluate(() => window.hold());
+    // Timing-sensitive replays cover the ordinary, unassisted game through
+    // the same visible preference a returning player can select.
+    if (!tutorials) {
+      await click('tutorials');
+      if (await action('toggle-tutorials').getAttribute('aria-pressed') === 'true') await click('toggle-tutorials');
+      assert.equal(await action('toggle-tutorials').getAttribute('aria-pressed'), 'false');
+      await click('close-tutorials');
+    }
   };
   const advance = (ticks, stride = 6) => page.evaluate(([t, s]) => window.step(t, s), [ticks, stride]);
   const action = a => page.locator('[data-act="' + a + '"]');

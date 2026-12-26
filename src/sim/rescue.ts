@@ -22,6 +22,7 @@ export interface Memory {
   danger: number;
   passes: number;
   counters: number;
+  drew?: boolean;
   wing: number[][];
 }
 
@@ -35,6 +36,7 @@ export class Rescue {
   impact = -1;
   charge = 0;
   diving = false;
+  practiceStrike = false;
   origin = { ...entry };
   target = { ...drop };
   result: Result | null = null;
@@ -225,7 +227,7 @@ export class Rescue {
       f.pitch = damp(f.pitch, 0.34 * Math.sin(PI * u) + 0.035, 2.75, dt);
       f.speed = mix(this.speed, 19, u);
       if (t >= 2.55) {
-        if (this.drill) this.result = { won: true, title: 'Catch secured', event: 'Tairn caught Liam beneath the fall.',
+        if (this.drill && !this.practiceStrike) this.result = { won: true, title: 'Catch secured', event: 'Tairn caught Liam beneath the fall.',
           detail: 'You found the line in ' + (this.elapsed - duelLength - 2.55).toFixed(1) + ' s.' };
         else this.begin('channel');
       }
@@ -237,7 +239,12 @@ export class Rescue {
       Object.assign(f, p);
       f.pitch = damp(f.pitch, 0.31, 3.6, dt);
       f.beat += step * 3.3;
-      if (this.impact > 4.7) this.begin('ash');
+      if (this.impact > 4.7) {
+        this.begin('ash');
+        if (this.practiceStrike) this.result = { won: true, title: 'Rescue complete',
+          event: 'Liam is safe and the signal spire has fallen.',
+          detail: 'In the exercise, rejoin the flag after the strike. Your squad still has to bring the egg home.' };
+      }
     }
     steer(this.liam, translate(f, f.yaw, 19, -40, 9), step, this.land, 37);
     if (this.riding && this.transfer < 1) {

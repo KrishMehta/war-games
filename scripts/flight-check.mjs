@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { browserGame } from './browser.mjs';
 import { untilFlying } from './match-check.mjs';
 
-const { go, page, shot, click, screen, advance, errors, close } = await browserGame({ url: process.env.URL });
+const { go, page, shot, click, screen, advance, errors, close } = await browserGame({ tutorials: false, url: process.env.URL });
 try {
   await go();
   await page.waitForTimeout(600);

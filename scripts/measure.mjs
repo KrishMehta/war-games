@@ -91,7 +91,7 @@ function summary(times, refreshMs, goal) {
 async function measure(profile, mode) {
   const { device, width, height, scale, goal } = profile;
   const phone = device === 'phone';
-  const game = await browserGame({ url, width, height, scale, phone, controlled: false, out });
+  const game = await browserGame({ tutorials: false, url, width, height, scale, phone, controlled: false, out });
   const { browser, page, ctx, requests, errors, click, target } = game;
   const failed = [];
   page.on('requestfailed', r => failed.push({ path: new URL(r.url()).pathname, error: r.failure()?.errorText }));

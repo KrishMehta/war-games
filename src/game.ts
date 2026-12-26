@@ -12,6 +12,9 @@ import { Controls, type Action } from './controls';
 import { bladeArt, crestRule, icon, wingArrow } from './glyphs';
 import { options, commands, credits, readout, type Switch, type Slider } from './options';
 import { Journal } from './progress';
+import { catalogue } from './tutorial/catalogue';
+import { Coach } from './tutorial/coach';
+import { courseIds, courseMode, courseRider, type Course } from './tutorial/courses';
 import { View } from './scene/view';
 import { idle, STEP } from './sim/flight';
 import { Sortie, summit, type Mode } from './sim/play';
@@ -34,6 +37,9 @@ class Game {
   private hud: Hud;
   private attempt = 0;
   private planned: Mode = 'lesson';
+  private course?: Course;
+  private coach!: Coach;
+  private bonds = false;
   private checkpointed = false;
   private pending = 0;
   private selected = 0;
@@ -68,9 +74,12 @@ class Game {
     menu.addEventListener('focusin', event => {
       this.focus(this.buttons().indexOf(event.target as HTMLInputElement));
     });
-    menu.addEventListener('pointerover', event => {
+    // A menu can appear under a stationary pointer. Keep the current
+    // controller selection until the player moves the mouse.
+    menu.addEventListener('pointermove', event => {
+      if (event.pointerType === 'touch' || (!event.movementX && !event.movementY)) return;
       const target = (event.target as Element).closest<HTMLButtonElement | HTMLInputElement>('button[data-act],input[data-pref]');
-      if (target) this.focus(this.buttons().indexOf(target));
+      if (target && !target.classList.contains('active')) this.focus(this.buttons().indexOf(target));
     });
     this.home();
   }
@@ -110,6 +119,7 @@ class Game {
   }
 
   private home() {
+    this.course = undefined;
     this.fromPause = false;
     this.run = new Sortie('title', this.view.land);
     this.run.tick(this.input.pilot);
@@ -118,10 +128,18 @@ class Game {
         <div class="title-main" data-title="GAMES">GAMES</div>${crestRule}</h1>
       <nav class="menu">${button('lesson', 'Begin', 'primary')}
         ${this.journal.data.checkpoint ? button('continue', 'Continue story') : ''}
-        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('practice', 'Practice & riders')}${button('settings', 'Settings')}</nav>
+        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('practice', 'Practice & riders')}${button('tutorials', 'Tutorials')}${button('settings', 'Settings')}</nav>
     </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>
       <button data-act="credits" class="unofficial aux">Unofficial fan game &nbsp; · &nbsp; Credits</button>`);
     void this.prepareMenu(0);
+  }
+
+  private tutorials(bonds = false, focus?: string) {
+    this.fromPause = false;
+    this.bonds = bonds;
+    const data = this.journal.data;
+    this.show('tutorials', catalogue(data.settings.tutorials, data.learned, bonds));
+    if (focus) this.focus(this.buttons().findIndex(b => b.dataset.act === focus));
   }
 
   private practice() {
@@ -181,19 +199,29 @@ class Game {
     this.sound.play(cue, p.x / (Math.hypot(p.x, p.z) || 1), p.length());
   };
 
+  private guiding(...courses: Course[]) {
+    const { settings, learned } = this.journal.data;
+    return settings.tutorials && courses.some(id => !learned.includes(id));
+  }
+
   private brief() {
     const phone = this.input.device === 'touch', pad = this.input.device === 'pad';
     const [pass, call, attack, focus, follow] = phone ? ['Pass','Signal','Intercept','Focus','Follow'] :
       pad ? ['X','Y','A','LB','D-pad down'] : ['E','Q','Space','F','G'];
+    const guide = this.guiding('formation', 'defense', 'watch', 'rescue', 'bond-0');
     this.show('brief', `<section class="page orders">
       <small>War Games &nbsp; · &nbsp; Exercise I</small><h2>Fourth vs First</h2>${crestRule}
-      <p>Keep our flag in the air while the strike squad steals First Wing’s crystal egg.</p>
+      ${guide ? `<p>We’ll pause for each new skill. Use the highlighted control to fly on.</p>
+      <div class="orders-text">
+        <p><strong>Keep our flag.</strong> Follow the gold rider. Pass the flag between you to shake off First Wing.</p>
+        <p><strong>Steal their egg.</strong> Watch the defenders turn, then signal the tower to your strike squad.</p>
+      </div>` : `<p>Keep our flag in the air while the strike squad steals First Wing’s crystal egg.</p>
       <div class="orders-text">
         <p><strong>Protect the flag.</strong> Match the carrier’s course within 59 m. Take or pass with <kbd>${pass}</kbd>. <kbd>${attack}</kbd> breaks a close attack or draws pursuers away.</p>
         <p><strong>Find the egg.</strong> Feint at the three red watches. Two defenders will turn for the right one. Face it within 395 m and use <kbd>${call}</kbd>.</p>
         <p><kbd>${focus}</kbd> cycles the carrier and towers. Hold <kbd>${follow}</kbd> to steer toward your selection.</p>
-      </div>
-      <p class="risk">Lose if the red bar fills, you crash, a rider falls beyond reach or three minutes expire.</p>
+      </div>`}
+      <p class="risk">You lose if the red bar fills, you crash, you miss a rescue or three minutes run out.</p>
       <nav class="menu">${button('launch', 'Take flight', 'primary')}${button('contest', 'Alternate match')}${button('home', 'Back')}</nav>
     </section>`);
     this.sound.play('horn', -0.32, 80);
@@ -207,9 +235,9 @@ class Game {
     this.sound.play('horn');
     this.show('alarm', `<section class="page orders">
       <small>War Games &nbsp; · &nbsp; Final deployment</small><h2>Night alarm</h2>${crestRule}
-      <p>Basgiath has sounded the alarm. Command is simulating a collapse of the wards and simultaneous attacks along the border.</p>
+      <p>Command is simulating a collapse of the wards and attacks along the border.</p>
       <div class="orders-text"><p><strong>Fourth Wing &nbsp; · &nbsp; Southeast</strong></p>
-        <p>Fly with Xaden to establish headquarters at Athebyne. Keep the formation in sight beyond the wards.</p>
+        <p>Fly with Xaden beyond the wards to establish headquarters at Athebyne.</p>
         <p>Hold <kbd>${follow}</kbd> for the route. Use <kbd>${call}</kbd> to hail a flier or the garrison when you draw near.</p></div>
       <p class="risk">This is a scored exercise. Report to the outpost.</p>
       <nav class="menu">${button('night', 'Fly southeast', 'primary')}${this.journal.data.arrived ? button('choice', 'Replay decision') : ''}${button('home', 'Back')}</nav>
@@ -224,7 +252,7 @@ class Game {
     this.journal.save();
     this.show('choice', `<section class="page orders">
       <small>Athebyne &nbsp; · &nbsp; Sealed orders</small><h2>The empty post</h2>${crestRule}
-      <p>The garrison is gone. Fourth Wing has been reassigned. Below the ridge, four venin are closing on Resson.</p>
+      <p>Fourth Wing has new orders. Below the ridge, four venin are closing on Resson.</p>
       <div class="orders-text"><p><strong>Report to Eltuval.</strong> Reach the new headquarters in 67 seconds to stay in the War Games. The fliers will defend the town alone.</p>
         <p><strong>Defend Resson.</strong> Forfeit the exercise and protect the road into the mine. The people and the danger are real.</p></div>
       <p class="risk">Your decision is saved here. You can return to it after either flight.</p>
@@ -237,20 +265,24 @@ class Game {
       this.input.device === 'pad' ? ['X', 'Y', 'A', 'RB', 'D-pad down'] : ['E', 'Q', 'Space', 'T', 'G'];
     this.show('defense', `<section class="page orders">
       <small>Beyond the wards &nbsp; · &nbsp; No score</small><h2>Hold the road</h2>${crestRule}
-      <p>Three columns are running for the silver mine. Gryphon fliers will help you protect the crossing.</p>
-      <div class="orders-text">
+      <p>Three columns are running for the mine. The gryphon fliers are with you.</p>
+      ${this.guiding('battle') ? `<div class="orders-text">
+        <p><strong>Protect the road.</strong> Draw wyverns away from the people below. Fire can scatter them.</p>
+        <p><strong>Watch the roofs.</strong> Kill the venin with lightning or alloy blades to bring their wyverns down.</p>
+      </div>` : `<div class="orders-text">
         <p><strong>Draw wyverns off the road</strong> with <kbd>${lure}</kbd>. Bank hard, surge or breathe fire with <kbd>${fire}</kbd> to escape.</p>
         <p><strong>Dragonfire cannot kill venin.</strong> Hold <kbd>${follow}</kbd> to face a roof. Use <kbd>${bolt}</kbd> for lightning or <kbd>${blade}</kbd> to signal an alloy strike.</p>
-      </div>
+      </div>`}
       <p class="risk">Defeat all four venin. Lose two columns or fall in battle and the road is lost.</p>
       <nav class="menu">${button('resson', 'Fly to Resson', 'primary')}${button('choice', 'Back')}</nav>
     </section>`);
   }
 
-  private async start(mode: Mode, retry = false) {
+  private async start(mode: Mode, retry = false, course?: Course) {
     this.planned = mode;
+    this.course = course;
     const data = this.journal.data;
-    if ((mode === 'match' || mode === 'contest') && !retry) {
+    if (!course && (mode === 'match' || mode === 'contest') && !retry) {
       this.attempt = (this.journal.data.seed * 1664525 + 1013904223) >>> 0;
       if (this.attempt % 3 === this.journal.data.seed % 3) this.attempt++;
       this.journal.data.seed = this.attempt;
@@ -261,21 +293,22 @@ class Game {
       }
       this.journal.save();
     }
-    if (mode === 'night' || mode === 'choice' || mode === 'eltuval' || mode === 'resson') {
+    if (!course && (mode === 'night' || mode === 'choice' || mode === 'eltuval' || mode === 'resson')) {
       data.checkpoint = mode;
       delete data.rescue;
       this.journal.save();
     }
-    if (mode === 'resson') {
+    if (!course && mode === 'resson') {
       if (!retry) data.seed = (data.seed * 1664525 + 1013904223) >>> 0;
       if (!retry) data.storySeed = data.seed;
       this.attempt = data.storySeed ?? data.seed;
       this.journal.save();
     }
-    if (mode === 'match' && retry) this.attempt = data.storySeed ?? this.attempt;
-    const resume = mode === 'match' && retry ? data.rescue : undefined;
-    const run = new Sortie(mode, this.view.land, ['free', 'contest', 'formation', 'dive'].includes(mode) ? data.rider : 0,
-      resume?.seed ?? this.attempt, this.chime);
+    if (!course && mode === 'match' && retry) this.attempt = data.storySeed ?? this.attempt;
+    const resume = !course && mode === 'match' && retry ? data.rescue : undefined;
+    const rider = course ? courseRider(course, data.rider) : ['free', 'contest', 'formation', 'dive'].includes(mode) ? data.rider : 0;
+    // Tutorial replays use their own repeatable setup, including a decoy first watch.
+    const run = new Sortie(mode, this.view.land, rider, course ? 1 : resume?.seed ?? this.attempt, this.chime);
     if (resume) run.match?.restore(resume);
     this.checkpointed = !!resume;
     this.show('loading', '<section class="page"><small>Fourth Wing</small><h2>Forming up</h2>' + crestRule + '</section>');
@@ -287,6 +320,8 @@ class Game {
       await this.view.ready(run, data.settings.reduced);
       if (request !== this.pending) return;
       this.run = run;
+      this.coach = new Coach(run, course, data.settings.tutorials, data.learned, id => this.journal.learn(id),
+        mode === 'match' && !data.victory);
       if (run.border?.isChoice) return this.choice();
       this.resume();
     } catch (e) {
@@ -324,6 +359,7 @@ class Game {
       s.quality = qualities[(qualities.indexOf(s.quality) + direction + 3) % 3];
       this.view.qualityMode(s.quality);
     } else s[key] = !s[key];
+    if (key === 'tutorials' && this.fromPause && !this.course) this.coach.toggle(s.tutorials);
     menu.querySelector(`[data-act="opt-${key}"] strong`)!.textContent = readout(s, key);
     this.saveOptions();
   }
@@ -338,6 +374,11 @@ class Game {
     this.fromPause = false;
     this.show('flight');
     this.hud.mount(this.run);
+    this.updateCoach();
+  }
+
+  private updateCoach() {
+    this.coach.update(this.input.pilot, this.input.look, this.input.device === 'touch');
   }
 
   private get training() {
@@ -346,14 +387,24 @@ class Game {
 
   private pause() {
     this.fromPause = true;
+    const help = this.course ? button('all-lessons', 'All tutorials') :
+      button('coach', this.coach.current ? 'Hide tips this flight' : 'Guide this flight');
     this.show('pause', `<section class="page"><small>Fourth Wing</small><h2>Paused</h2>${crestRule}
-      <nav class="menu">${button('resume', 'Resume')}${button('controls', 'Flight controls')}${button('settings', 'Settings')}${button('retry', 'Retry checkpoint')}${this.run.match?.story && this.journal.data.rescue ? button('restart', 'Restart match') : ''}${this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
+      <nav class="menu">${button('resume', 'Resume')}${help}${button('controls', 'Flight controls')}${button('settings', 'Settings')}${button('retry', this.course ? 'Restart tutorial' : 'Retry checkpoint')}${this.run.match?.story && this.journal.data.rescue ? button('restart', 'Restart match') : ''}${!this.course && this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private results() {
     const r = this.run.result!;
     const s = this.run.match;
     this.sound.play(r.won ? 'victory' : 'loss');
+    if (this.course) {
+      this.show('debrief', `<section class="page"><small>Tutorial &nbsp; · &nbsp; ${r.won ? 'Complete' : 'Try again'}</small>
+        <h2>${r.title}</h2>${crestRule}<p>${r.event}</p><p>${r.detail}</p>
+        <nav class="menu">${r.won ? button('all-lessons', 'All tutorials', 'primary') : ''}
+          ${button('retry', 'Replay lesson')}${r.won ? '' : button('all-lessons', 'All tutorials')}
+          ${button('home', 'Main menu')}</nav></section>`);
+      return;
+    }
     if (s?.story && !r.won && (s.seconds <= 0 || r.title === 'Flag captured')) this.journal.restartMatch();
     if (s && r.won && !s.drill && !s.practice) {
       const data = this.journal.data;
@@ -382,19 +433,34 @@ class Game {
       ${s?.story && r.won ? button('alarm', 'Final deployment', 'primary') : ''}
       ${route ? button('choice', 'Replay decision') : ''}
       ${s?.story && r.won ? '' : button('retry', 'Retry checkpoint')}
-      ${this.training ? button('practice', 'Practice') : ''}
+      ${!this.course && this.training ? button('practice', 'Practice') : ''}
       ${s && !s.drill && !s.practice ? button(s.story ? 'launch' : 'contest', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private choose(act: string) {
     this.sound.play('click');
+    if (act.startsWith('learn-')) {
+      const course = courseIds.find(id => id === act.slice(6));
+      if (course) return this.start(courseMode(course), false, course);
+    }
     if (act.startsWith('opt-')) return this.toggle(act.slice(4) as Switch);
-    if (act.startsWith('device-')) return this.show('controls', commands(act.slice(7) as Controls['device']));
+    if (act.startsWith('device-')) return this.show('controls', commands(act.slice(7) as Controls['device'], this.journal.data.settings.invert));
     if (act.startsWith('rider-')) return this.gallery(Number(act.slice(6)), this.display?.exhibit);
     if (act.startsWith('view-')) return this.gallery(this.examining, act.slice(5) as Exhibit);
     switch (act) {
+      case 'tutorials': return this.tutorials();
+      case 'choose-power': return this.tutorials(true);
+      case 'close-bonds': return this.tutorials(false, 'choose-power');
+      case 'close-tutorials': return this.home();
+      case 'all-lessons': return this.tutorials(!!this.course?.startsWith('bond-'), 'learn-' + this.course);
+      case 'toggle-tutorials':
+        this.journal.data.settings.tutorials = !this.journal.data.settings.tutorials;
+        this.journal.save();
+        return this.tutorials(false, 'toggle-tutorials');
+      case 'skip-tip': this.coach.skip(); return;
+      case 'coach': this.coach.toggle(!this.coach.current); return this.resume();
       case 'settings': return this.settings();
-      case 'controls': this.helpParent = this.screen; return this.show('controls', commands(this.input.device));
+      case 'controls': this.helpParent = this.screen; return this.show('controls', commands(this.input.device, this.journal.data.settings.invert));
       case 'credits': this.helpParent = this.screen; return this.show('credits', credits());
       case 'close-options': case 'close-controls': case 'close-credits': return this.closePanel();
       case 'roster': return this.gallery(this.journal.data.rider);
@@ -432,9 +498,13 @@ class Game {
       case 'pause': return this.pause();
       case 'resume': return this.resume();
       case 'restart': this.journal.restartMatch(); return this.start('match', true);
-      case 'retry': return this.start(this.planned, true);
+      case 'retry': return this.start(this.planned, true, this.course);
       case 'home': return this.home();
-      case 'skip': this.journal.data.lesson = true; this.journal.save(); return this.brief();
+      case 'skip':
+        if (this.course) return this.tutorials(false, 'learn-' + this.course);
+        this.journal.data.lesson = true;
+        this.journal.save();
+        return this.brief();
     }
   }
 
@@ -442,7 +512,10 @@ class Game {
     if (this.input.device === 'pad') this.sound.unlock();
     if (this.screen === 'flight') {
       if (a === 'back' || a === 'pause') return this.pause();
-      if (a === 'retry') return this.start(this.run.mode, true);
+      if (a === 'retry') return this.start(this.run.mode, true, this.course);
+      if (a === 'skip-tip' || a === 'right' && this.input.device === 'pad') return this.coach.skip();
+      if (this.run.mode === 'lesson' && (a === 'accept' || a === 'strike' && this.input.device === 'pad')) return this.choose('skip');
+      if (!this.coach.accepts(a)) return;
       if (a === 'pass' || a === 'strike' || a === 'power' || a === 'target' || a === 'signal' || a === 'land') {
         this.run.command(a);
       }
@@ -450,7 +523,7 @@ class Game {
         this.input.look.x = this.input.look.y = 0;
         this.view.recenter();
       }
-      if ((a === 'accept' || (a === 'strike' && this.input.device === 'pad')) && this.run.mode === 'lesson') this.choose('skip');
+      this.updateCoach();
       return;
     }
     if (this.screen === 'settings' && (a === 'left' || a === 'right')) {
@@ -470,6 +543,8 @@ class Game {
     if (a === 'back' || a === 'pause') {
       if (['settings', 'controls', 'credits'].includes(this.screen)) this.closePanel();
       else if (this.screen === 'pause') this.resume();
+      else if (this.screen === 'tutorials' && this.bonds) this.tutorials(false, 'choose-power');
+      else if (this.screen === 'debrief' && this.course) this.choose('all-lessons');
       else if (this.screen !== 'title') this.home();
       return;
     }
@@ -488,9 +563,12 @@ class Game {
     const alarm = this.screen === 'alarm';
     if (!this.forming && (playing || this.screen === 'practice' || this.screen === 'title' ||
         this.screen === 'roster' || this.screen === 'choice' || alarm)) {
-      this.debt += dt;
+      if (playing) this.updateCoach();
+      if (playing && this.coach.waiting) this.debt = 0;
+      else this.debt += dt;
       while (this.debt >= STEP && !this.run.result) {
         this.debt -= STEP;
+        if (playing) this.coach.tick(this.input.pilot, STEP);
         this.run.tick(this.input.pilot);
         const s = this.run.match;
         if (!this.checkpointed && s?.story && s.rescue?.phase === 'attack') {
@@ -498,11 +576,12 @@ class Game {
           this.journal.saveRescue(s.checkpoint());
         }
       }
+      if (playing) this.updateCoach();
       this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced, alarm, this.display);
       if (this.run.result) this.results();
       else if (playing && this.run.border?.isChoice) this.choice();
-      else if (playing && this.run.goal === 4) this.choose('skip');
-      else if (playing) this.hud.paint(this.run, this.view.lens.camera, this.journal.data.settings.invert);
+      else if (playing && this.coach.finishLesson) this.choose('skip');
+      else if (playing) this.hud.paint(this.run, this.view.lens.camera, this.journal.data.settings.invert, this.coach);
       this.view.adapt(elapsed);
     }
     const { f, time, launching } = this.run;
