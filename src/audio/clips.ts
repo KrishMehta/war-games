@@ -24,7 +24,19 @@ export const clips = {
   intake: [40.59, 0.84],
   shiver: [41.51, 2.31],
   crash: [43.9, 0.61],
-  stone: [44.59, 1.84]
+  stone: [44.59, 1.84],
+  strain0: [46.51, 1.42],
+  strain1: [48.01, 0.81],
+  strain2: [48.9, 1.18],
+  strain3: [50.16, 1.28]
 } as const;
 
 export type Clip = keyof typeof clips;
+
+// Some WebKit builds keep encoder padding. Compare the first leather transient
+// with its position in the unpadded render before addressing any later cue.
+export function decoderLead(samples: Float32Array, sampleRate: number) {
+  const opening = samples.subarray(0, Math.ceil(0.2 * sampleRate));
+  const onset = opening.findIndex(x => Math.abs(x) > 0.016) / sampleRate;
+  return Math.max(0, Math.min(0.052, onset - 0.1215));
+}

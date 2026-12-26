@@ -23,7 +23,7 @@ export const score = {
   victory: 'sunward'
 } as const;
 
-export const durations = { sunward: 93.3, pursuit: 79, vigil: 50.8, field: 46.51, ridge: 18.8 };
+export const durations = { sunward: 93.3, pursuit: 79, vigil: 50.8, field: 51.52, ridge: 18.8 };
 
 export function placement(pan: number, distance: number) {
   const d = Math.max(0, distance);

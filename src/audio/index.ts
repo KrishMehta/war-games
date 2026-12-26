@@ -1,6 +1,6 @@
 import { clamp } from '../sim/course';
 import { defaults } from '../progress';
-import { clips, type Clip } from './clips';
+import { clips, decoderLead, type Clip } from './clips';
 import { downstroke, durations, placement, score, windAt, type SoundFrame } from './motion';
 import field from './field.mp3?url';
 import pursuit from './pursuit.mp3?url';
@@ -20,27 +20,83 @@ const vary = (amount: number) => 1 + (Math.random() * 2 - 1) * amount;
 type Layer = readonly [Clip, number, number?, number?, number?];
 const cues = {
   click: [['click', 0.34]],
-  mount: [['leather0', 0.53], ['grip', 0.39, 0.85, 0.47], ['leather2', 0.41, 0.91, 1.17]],
-  takeoff: [['impact', 0.51, 0.87], ['wing0', 0.77, 0.93, 0, -0.68], ['wing1', 0.77, 0.91, 0.03, 0.68]],
-  wing: [['wing0', 0.46, 1, 0, -0.63], ['wing1', 0.46, 1.05, 0.018, 0.63]],
+  mount: [
+    ['leather0', 0.53],
+    ['strain0', 0.49, 0.89, 0.38],
+    ['leather2', 0.38, 0.91, 1.62],
+    ['strain3', 0.41, 0.97, 2.04]
+  ],
+  takeoff: [
+    ['impact', 0.51, 0.87],
+    ['wing0', 0.77, 0.93, 0, -0.68],
+    ['wing1', 0.77, 0.91, 0.03, 0.68]
+  ],
+  wing: [
+    ['wing0', 0.46, 1, 0, -0.63],
+    ['wing1', 0.46, 1.05, 0.018, 0.63]
+  ],
   call: [['roar0', 0.68]],
   flag: [['flag0', 0.53]],
-  pass: [['rope', 0.38], ['flag1', 0.54, 1.08, 0.06], ['grip', 0.36, 1.2, 0.4]],
-  signal: [['horn', 0.16, 1.66], ['flag0', 0.42, 1.19]],
-  danger: [['shiver', 0.37, 1.32], ['heart', 0.48, 1.16]],
-  hit: [['dagger', 0.61], ['crash', 0.6, 0.81, 0.09]],
-  fall: [['intake', 0.47, 0.78], ['rope', 0.32], ['heart', 0.42, 0.84, 0.65]],
-  stop: [['glass', 0.36, 0.79], ['heart', 0.25, 0.71, 0.06]],
-  catch: [['rope', 0.61, 0.84], ['leather2', 0.36, 0.81, 0.11], ['grip', 0.34, 0.9, 0.38]],
+  pass: [
+    ['rope', 0.38],
+    ['flag1', 0.54, 1.08, 0.06],
+    ['leather1', 0.36, 1.2, 0.4]
+  ],
+  signal: [
+    ['horn', 0.16, 1.66],
+    ['flag0', 0.42, 1.19]
+  ],
+  danger: [
+    ['shiver', 0.37, 1.32],
+    ['heart', 0.48, 1.16]
+  ],
+  hit: [
+    ['dagger', 0.61],
+    ['crash', 0.6, 0.81, 0.09]
+  ],
+  fall: [
+    ['intake', 0.47, 0.78],
+    ['rope', 0.32],
+    ['heart', 0.42, 0.84, 0.65]
+  ],
+  stop: [
+    ['glass', 0.36, 0.79],
+    ['heart', 0.25, 0.71, 0.06]
+  ],
+  catch: [
+    ['rope', 0.61, 0.84],
+    ['strain2', 0.44, 0.89, 0.03],
+    ['grip', 0.34, 0.9, 0.38]
+  ],
   lightning: [['bolt', 1.37]],
-  collapse: [['rubble', 0.93], ['stone', 0.36, 0.83, 1.96, 0.25]],
-  egg: [['glass', 0.51, 1.26], ['grip', 0.37], ['flag0', 0.38, 1, 0.22]],
+  collapse: [
+    ['rubble', 0.93],
+    ['stone', 0.36, 0.83, 1.96, 0.25]
+  ],
+  egg: [
+    ['glass', 0.51, 1.26],
+    ['grip', 0.37],
+    ['flag0', 0.38, 1, 0.22]
+  ],
   horn: [['horn', 0.36, 0.78]],
   fire: [['fire', 0.69]],
-  venin: [['shiver', 0.44, 0.65], ['roar1', 0.41, 0.78, 0.15]],
-  victory: [['flag1', 0.44], ['glass', 0.31, 1, 0.12]],
-  loss: [['crash', 0.51, 0.7], ['shiver', 0.24, 0.77]],
-  land: [['impact', 0.7], ['grip', 0.43, 0.72, 0.24], ['leather3', 0.49, 0.79, 0.42]]
+  venin: [
+    ['shiver', 0.44, 0.65],
+    ['roar1', 0.41, 0.78, 0.15]
+  ],
+  victory: [
+    ['flag1', 0.44],
+    ['glass', 0.31, 1, 0.12]
+  ],
+  loss: [
+    ['crash', 0.51, 0.7],
+    ['shiver', 0.24, 0.77]
+  ],
+  land: [
+    ['impact', 0.7],
+    ['grip', 0.43, 0.72, 0.24],
+    ['leather3', 0.49, 0.79, 0.42]
+  ]
 } as const satisfies Record<string, Layer[]>;
 
 export type Cue = keyof typeof cues;
@@ -71,7 +127,10 @@ function mixer(ctx: AudioContext) {
   echo.delayTime.value = 0.182;
   const cliff = ctx.createBiquadFilter();
   cliff.frequency.value = 2400;
-  valley.connect(echo).connect(cliff).connect(gain(ctx, effects, 0.097));
+  valley
+    .connect(echo)
+    .connect(cliff)
+    .connect(gain(ctx, effects, 0.097));
   return { master, music, effects, wind, valley };
 }
 
@@ -101,6 +160,7 @@ export class Soundscape {
   private last = new Map<Cue, number>();
   private theme?: Loop & { track: Track };
   private wind?: Loop;
+  private lead = 0;
   private phase = 0;
   private beatIn = 1.05;
   private callIn = 9;
@@ -161,7 +221,8 @@ export class Soundscape {
   private levels() {
     if (!this.bus || !this.ctx) return;
     const { master, music, wind, effects, valley } = this.bus;
-    const volume = this.volume, now = this.ctx.currentTime;
+    const volume = this.volume,
+      now = this.ctx.currentTime;
     const { paused, stopped } = this.frame;
     master.gain.setTargetAtTime(paused || volume.muted ? 0 : volume.master, now, 0.013);
     music.gain.setTargetAtTime(stopped ? 0 : volume.music, now, stopped ? 0.032 : 0.14);
@@ -194,6 +255,7 @@ export class Soundscape {
       // Some decoders accept the prefix of an interrupted transfer.
       if (Math.abs(buffer.duration - durations[track]) > 0.15) throw Error('Incomplete audio');
       if (this.closed) return;
+      if (track === 'field') this.lead = decoderLead(buffer.getChannelData(0), buffer.sampleRate);
       this.buffers.set(track, buffer);
       this.retry.delete(track);
       this.startLayers();
@@ -236,15 +298,24 @@ export class Soundscape {
 
   private gust() {
     if (!this.ctx || !this.wind) return;
-    const { gain, rate, pan } = windAt(this.frame), now = this.ctx.currentTime;
+    const { gain, rate, pan } = windAt(this.frame),
+      now = this.ctx.currentTime;
     this.wind.level.gain.setTargetAtTime(gain, now, 0.19);
     this.wind.source.playbackRate.setTargetAtTime(rate, now, 0.28);
     this.wind.pan.pan.setTargetAtTime(pan, now, 0.14);
   }
 
-  private emit([clip, strength, pitch = 1, delay = 0, side = 0]: Layer, pan = 0, distance = 0, scale = 1, inner = false) {
-    const ctx = this.ctx, bus = this.bus, buffer = this.buffers.get('field');
-    if (!ctx || !bus || !buffer || !this.volume.effects) return;
+  private emit(
+    [clip, strength, pitch = 1, delay = 0, side = 0]: Layer,
+    pan = 0,
+    distance = 0,
+    scale = 1,
+    inner = false
+  ) {
+    const ctx = this.ctx,
+      bus = this.bus,
+      buffer = this.buffers.get('field');
+    if (!ctx || !bus || !buffer || !this.volume.effects || scale <= 0) return;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = pitch * vary(0.042);
@@ -259,15 +330,16 @@ export class Soundscape {
     } else source.connect(channel);
     channel.connect(level);
     const [offset, length] = clips[clip];
-    source.start(ctx.currentTime + delay, offset, length);
+    source.start(ctx.currentTime + delay, offset + this.lead, length);
   }
 
   play(cue: Cue, pan = 0, distance = 0, strength = 1) {
-    const ctx = this.ctx, v = this.volume;
+    const ctx = this.ctx,
+      v = this.volume;
     if (!ctx || this.closed || v.muted || !v.master || this.frame.paused) return;
     const now = ctx.currentTime;
     if (now - (this.last.get(cue) ?? -Infinity) < (cue === 'fire' ? 0.38 : 0.084)) return;
-    if (cue === 'takeoff' && score[this.frame.mood] === 'sunward') {
+    if (cue === 'takeoff' && score[this.frame.mood] === 'sunward' && now - this.takeoffAt > 0.65) {
       this.takeoffAt = now;
       this.startLayers(true);
     }
@@ -315,9 +387,9 @@ export class Soundscape {
     if (airborne && old.airborne && downstroke(previous, this.phase) && this.ctx.currentTime - this.takeoffAt > 0.83)
       this.play('wing', 0, 0, 0.075 + 0.94 * power);
     if (airborne && (this.creakIn -= dt * (0.63 + 1.51 * Math.abs(bank))) <= 0) {
-      const clip = (['leather0', 'leather1', 'leather2', 'leather3'] as const)[Math.floor(Math.random() * 4)];
-      this.emit([clip, 0.127 + 0.108 * Math.abs(bank), 0.68], clamp(bank, -0.4, 0.4));
-      this.creakIn = 1.6 * vary(0.38);
+      const clip = (['strain0', 'strain1', 'strain2', 'strain3'] as const)[Math.floor(Math.random() * 4)];
+      this.emit([clip, 0.14 + 0.135 * Math.abs(bank), 1.03], clamp(bank, -0.4, 0.4));
+      this.creakIn = 2.41 * vary(0.33);
     }
     if (mood !== 'night' && mood !== 'grief' && (this.callIn -= dt) <= 0) {
       this.play('call', Math.random() < 0.5 ? -0.75 : 0.75, 210 * vary(0.23), 0.8);
@@ -329,6 +401,9 @@ export class Soundscape {
     this.closed = true;
     this.requests.forEach(request => request.abort());
     this.buffers.clear();
+    this.theme = this.wind = undefined;
+    this.bus = undefined;
+    this.decoder = undefined;
     if (this.ctx) {
       document.removeEventListener('visibilitychange', this.onVisibility);
       document.removeEventListener('touchend', this.onTouch);
