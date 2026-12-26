@@ -13,7 +13,7 @@ import { bladeArt, crestRule, icon, wingArrow } from './glyphs';
 import { options, commands, credits, readout, type Switch, type Slider } from './options';
 import { Journal } from './progress';
 import { View } from './scene/view';
-import { STEP } from './sim/flight';
+import { idle, STEP } from './sim/flight';
 import { Sortie, summit, type Mode } from './sim/play';
 
 const menu = document.getElementById('menu')!;
@@ -523,6 +523,14 @@ export async function createGame(canvas: HTMLCanvasElement, progress: (n: number
   const journal = new Journal();
   const view = await View.create(canvas, progress, journal.data.settings.quality);
   progress(0.87);
+  // A new player sees two views of the course before leaving the summit.
+  // Upload those meshes under the loader, before the score starts.
+  if (!journal.data.lesson && !journal.data.checkpoint) {
+    const opening = new Sortie('lesson', view.land);
+    view.render(opening, 0, { x: 0, y: 0, z: 0 }, journal.data.settings.reduced);
+    while (opening.time < summit + 0.1) opening.tick(idle);
+    await view.ready(opening, journal.data.settings.reduced);
+  }
   const game = new Game(view, journal);
   game.frame(performance.now());
   progress(0.97);

@@ -119,7 +119,6 @@ export class View {
 
   async ready(run: Sortie, reduced: boolean) {
     this.recenter();
-    if (run.launching) return;
     // Submit the first full scene before accepting input. The new meshes,
     // material programs and textures can take longer than a wingbeat to upload.
     this.render(run, 0, { x: 0, y: 0, z: 0 }, reduced);

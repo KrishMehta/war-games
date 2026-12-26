@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { browserGame } from './browser.mjs';
+import { untilFlying } from './match-check.mjs';
 
 const { go, page, shot, click, screen, advance, errors, close } = await browserGame({ url: process.env.URL });
 try {
@@ -9,6 +10,7 @@ try {
   await advance(95);
   await shot('title');
   await click('lesson');
+  await untilFlying(page);
   let last = 0;
   for (const [tick, frame] of [[36, 'summit'], [507, 'mount'], [885, 'stroke'], [1250, 'bank'], [1630, 'lesson']]) {
     await advance(tick - last, 3);
