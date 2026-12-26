@@ -44,7 +44,7 @@ export class Controls {
       if (e.metaKey || e.altKey || ((e.ctrlKey && !this.playing) && e.code !== 'ControlLeft')) return;
       this.device = 'keys';
       const slider = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
-      if (!this.playing && slider && e.code !== 'Escape') return;
+      if (!this.playing && slider && !['Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) return;
       if (e.code in keys || e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
       this.down.add(e.code);
       if (e.repeat) return;

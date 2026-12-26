@@ -10,6 +10,7 @@ import { type Chime } from './sim/match';
 import { Soundscape } from './audio';
 import { Controls, type Action } from './controls';
 import { bladeArt, crestRule, icon, wingArrow } from './glyphs';
+import { options, commands, credits, readout, type Switch, type Slider } from './options';
 import { Journal } from './progress';
 import { View } from './scene/view';
 import { STEP } from './sim/flight';
@@ -39,10 +40,13 @@ class Game {
   private examining = 0;
   private display?: Inspection;
   private forming = false;
+  private fromPause = false;
+  private helpParent = 'title';
 
   constructor(private view: View, private journal: Journal) {
     this.run = new Sortie('title', view.land);
     this.sound.setVolumes(journal.data.settings);
+    document.body.dataset.reduced = String(journal.data.settings.reduced);
     const unlock = () => this.sound.unlock();
     document.addEventListener('pointerdown', unlock, true);
     document.addEventListener('keydown', unlock, true);
@@ -57,21 +61,31 @@ class Game {
       const b = (e.target as Element).closest<HTMLElement>('[data-act]');
       if (b && !b.hasAttribute('disabled')) this.choose(b.dataset.act!);
     });
+    menu.addEventListener('input', event => {
+      const slider = event.target;
+      if (slider instanceof HTMLInputElement && slider.dataset.pref) this.adjust(slider);
+    });
+    menu.addEventListener('focusin', event => {
+      this.focus(this.buttons().indexOf(event.target as HTMLInputElement));
+    });
     menu.addEventListener('pointerover', event => {
-      const target = (event.target as Element).closest<HTMLButtonElement>('button[data-act]');
+      const target = (event.target as Element).closest<HTMLButtonElement | HTMLInputElement>('button[data-act],input[data-pref]');
       if (target) this.focus(this.buttons().indexOf(target));
     });
     this.home();
   }
 
   private buttons() {
-    return Array.from(menu.querySelectorAll<HTMLButtonElement>('button[data-act]:not(:disabled):not(.tool):not(.aux)'));
+    return Array.from(menu.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button[data-act]:not(:disabled):not(.tool):not(.aux),input[data-pref]'));
   }
 
   private focus(index: number) {
     const buttons = this.buttons();
     if (index < 0 || !buttons.length) return;
     this.selected = index % buttons.length;
+    if (document.activeElement instanceof HTMLInputElement && document.activeElement !== buttons[this.selected]) {
+      document.activeElement.blur();
+    }
     buttons.forEach((b, i) => b.classList.toggle('active', this.selected === i));
     buttons[this.selected].scrollIntoView({ block: 'nearest' });
   }
@@ -96,6 +110,7 @@ class Game {
   }
 
   private home() {
+    this.fromPause = false;
     this.run = new Sortie('title', this.view.land);
     this.run.tick(this.input.pilot);
     this.show('title', `<section class="lobby">
@@ -103,12 +118,14 @@ class Game {
         <div class="title-main" data-title="GAMES">GAMES</div>${crestRule}</h1>
       <nav class="menu">${button('lesson', 'Begin', 'primary')}
         ${this.journal.data.checkpoint ? button('continue', 'Continue story') : ''}
-        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('practice', 'Practice & riders')}</nav>
-    </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>`);
+        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('practice', 'Practice & riders')}${button('settings', 'Settings')}</nav>
+    </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>
+      <button data-act="credits" class="unofficial aux">Unofficial fan game &nbsp; · &nbsp; Credits</button>`);
     void this.prepareMenu(0);
   }
 
   private practice() {
+    this.fromPause = false;
     const i = this.journal.data.rider;
     this.run = new Sortie('title', this.view.land, i);
     this.run.tick(this.input.pilot);
@@ -279,7 +296,45 @@ class Game {
     }
   }
 
+  private settings() {
+    this.show('settings', options(this.journal.data.settings, this.journal.memory));
+  }
+
+  private saveOptions() {
+    const s = this.journal.data.settings;
+    document.body.dataset.reduced = String(s.reduced);
+    this.sound.setVolumes(s);
+    this.journal.save();
+    const note = document.getElementById('save-note');
+    if (this.journal.memory && note) note.textContent = 'Storage unavailable. Changes last until you reload.';
+  }
+
+  private adjust(slider: HTMLInputElement) {
+    const pref = slider.dataset.pref as Slider;
+    this.journal.data.settings[pref] = Number(slider.value) / 100;
+    slider.nextElementSibling!.textContent = slider.value + '%';
+    this.saveOptions();
+  }
+
+  private toggle(key: Switch, direction = 1) {
+    const s = this.journal.data.settings;
+    if (key === 'quality') {
+      const qualities = ['auto', 'high', 'low'] as const;
+      s.quality = qualities[(qualities.indexOf(s.quality) + direction + 3) % 3];
+      this.view.qualityMode(s.quality);
+    } else s[key] = !s[key];
+    menu.querySelector(`[data-act="opt-${key}"] strong`)!.textContent = readout(s, key);
+    this.saveOptions();
+  }
+
+  private closePanel() {
+    if (this.screen !== 'settings' && this.helpParent === 'settings') return this.settings();
+    if (this.fromPause) return this.pause();
+    this.home();
+  }
+
   private resume() {
+    this.fromPause = false;
     this.show('flight');
     this.hud.mount(this.run);
   }
@@ -289,8 +344,9 @@ class Game {
   }
 
   private pause() {
+    this.fromPause = true;
     this.show('pause', `<section class="page"><small>Fourth Wing</small><h2>Paused</h2>${crestRule}
-      <nav class="menu">${button('resume', 'Resume')}${button('retry', 'Retry checkpoint')}${this.run.match?.story && this.journal.data.rescue ? button('restart', 'Restart match') : ''}${this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
+      <nav class="menu">${button('resume', 'Resume')}${button('controls', 'Flight controls')}${button('settings', 'Settings')}${button('retry', 'Retry checkpoint')}${this.run.match?.story && this.journal.data.rescue ? button('restart', 'Restart match') : ''}${this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private results() {
@@ -331,9 +387,15 @@ class Game {
 
   private choose(act: string) {
     this.sound.play('click');
+    if (act.startsWith('opt-')) return this.toggle(act.slice(4) as Switch);
+    if (act.startsWith('device-')) return this.show('controls', commands(act.slice(7) as Controls['device']));
     if (act.startsWith('rider-')) return this.gallery(Number(act.slice(6)), this.display?.exhibit);
     if (act.startsWith('view-')) return this.gallery(this.examining, act.slice(5) as Exhibit);
     switch (act) {
+      case 'settings': return this.settings();
+      case 'controls': this.helpParent = this.screen; return this.show('controls', commands(this.input.device));
+      case 'credits': this.helpParent = this.screen; return this.show('credits', credits());
+      case 'close-options': case 'close-controls': case 'close-credits': return this.closePanel();
       case 'roster': return this.gallery(this.journal.data.rider);
       case 'repeat-rider': return this.gallery(this.examining);
       case 'prev-rider': case 'next-rider': return this.gallery(this.examining + (act === 'prev-rider' ? -1 : 1), this.display?.exhibit);
@@ -387,7 +449,16 @@ class Game {
         this.input.look.x = this.input.look.y = 0;
         this.view.recenter();
       }
-      if (a === 'accept' && this.run.mode === 'lesson') this.choose('skip');
+      if ((a === 'accept' || (a === 'strike' && this.input.device === 'pad')) && this.run.mode === 'lesson') this.choose('skip');
+      return;
+    }
+    if (this.screen === 'settings' && (a === 'left' || a === 'right')) {
+      const active = this.buttons()[this.selected];
+      const sign = a === 'left' ? -1 : 1;
+      if (active instanceof HTMLInputElement) {
+        active.value = String(Number(active.value) + 5 * sign);
+        this.adjust(active);
+      } else if (active.dataset.act?.startsWith('opt-')) this.toggle(active.dataset.act.slice(4) as Switch, sign);
       return;
     }
     if (this.screen === 'roster') {
@@ -396,7 +467,8 @@ class Game {
     }
     if (a === 'retry' && ['pause', 'debrief', 'failed'].includes(this.screen)) return this.choose('retry');
     if (a === 'back' || a === 'pause') {
-      if (this.screen === 'pause') this.resume();
+      if (['settings', 'controls', 'credits'].includes(this.screen)) this.closePanel();
+      else if (this.screen === 'pause') this.resume();
       else if (this.screen !== 'title') this.home();
       return;
     }
@@ -440,7 +512,7 @@ class Game {
     }
     this.sound.update(dt, { mood: this.screen === 'title' ? 'title' :
       this.run.result ? this.run.result.won && !this.run.battle ? 'victory' : 'grief' : this.run.match || this.run.battle ? 'battle' :
-      this.run.border || alarm ? 'night' : 'flight', paused: this.screen === 'pause',
+      this.run.border || alarm ? 'night' : 'flight', paused: this.screen === 'pause' || (this.fromPause && ['settings', 'credits', 'controls'].includes(this.screen)),
       stopped: playing && (!!this.run.match?.rescue?.stopped || !!this.run.battle?.stopped), speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: !f.grounded && (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
     requestAnimationFrame(this.frame);
   };
