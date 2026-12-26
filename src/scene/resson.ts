@@ -8,7 +8,7 @@ import { streetLight, sunDepth } from '../settlement/sun';
 import { surfaces } from '../settlement/surfaces';
 import { clamp, ease, type Point } from '../sim/course';
 import { distance, type Ground } from '../sim/land';
-import { escape, houses, sites, town } from '../sim/town';
+import { houses, sites, streetlights, town } from '../sim/town';
 import type { Air } from './air';
 import { random } from './kit';
 import type { Stage } from './stage';
@@ -73,21 +73,13 @@ export class Resson {
 
   private streetlights(m: Mason) {
     m.place();
-    for (let i = 0; i <= 13; i++) {
-      const u = i/13;
-      const p = escape(u);
-      const a = escape(u-.01), b = escape(u+.01);
-      const dx = b.x-a.x, dz = b.z-a.z, l = Math.hypot(dx,dz);
-      for (const s of [-1,1]) {
-        if (i%3 !== 0 && i<9 && (s>0)===!!(i%2)) continue;
-        const x = p.x + s*dz*5.1/l, z = p.z - s*dx*5.1/l;
-        m.box(x,0,z,.76,.79,.78,stone);
-        m.box(x,.61,z,.22,3.17,.23,black);
-        m.drum(x,3.64,z,.47,.39,.27,6,brass);
-        m.drum(x,3.91,z,.39,.48,.87,6,lamp);
-        m.drum(x,4.78,z,.57,0,.62,6,black);
-        this.lamps.push({x,y:town.y+4.25,z});
-      }
+    for (const [x,z] of streetlights) {
+      m.box(x,0,z,.76,.79,.78,stone);
+      m.box(x,.61,z,.22,3.17,.23,black);
+      m.drum(x,3.64,z,.47,.39,.27,6,brass);
+      m.drum(x,3.91,z,.39,.48,.87,6,lamp);
+      m.drum(x,4.78,z,.57,0,.62,6,black);
+      this.lamps.push({x,y:town.y+4.25,z});
     }
     for (const z of [-217.7,-204.3]) this.lamps.push({x:19.4,y:town.y+7,z});
   }

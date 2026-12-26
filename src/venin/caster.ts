@@ -4,197 +4,450 @@ import { Armature, Shell, type Point3, type Ring, type Weight } from '../drake/l
 import { V } from '../scene/kit';
 import { ease, TAU } from '../sim/course';
 
-const black=0x180f13,coal=0x2b1920,hide=0x513126,cloak=0x87341e,copper=0xbc6336,rust=0x532020,trim=0xe39e62;
-const ash=0xa77b6b,sallow=0x7d5549,shadow=0x412622;
-const ember=new T.Color(1.84,.021,.007),blaze=new T.Color(4.81,.067,.027);
-const sides=[-1,1];
-const axis=V(0,0,1);
+const black = 0x180f13,
+  coal = 0x2b1920,
+  hide = 0x513126,
+  cloak = 0x87341e,
+  copper = 0xbc6336,
+  rust = 0x532020,
+  trim = 0xe39e62;
+const ash = 0xa77b6b,
+  sallow = 0x7d5549,
+  shadow = 0x412622;
+const ember = new T.Color(1.84, 0.021, 0.007),
+  blaze = new T.Color(4.81, 0.067, 0.027);
+const sides = [-1, 1];
+const axis = V(0, 0, 1);
 
 function sculpt() {
-  const art=new Armature(),shell=new Shell();
-  const root=art.add([0,0,0],-1,'Boots');
-  const spine=art.add([0,1.031,.008],root,'Spine');
-  const hood=art.add([0,1.642,.061],spine,'Hood');
-  const mantle=art.add([0,1.467,-.14],spine,'Mantle');
-  const hem=art.add([0,.879,-.469],mantle,'Hem');
-  const arms=sides.map(s=>{
-    const shoulder=art.add([.232*s,1.501,.02],spine,'Shoulder');
-    const elbow=art.add([.519*s,1.321,.179],shoulder,'Elbow');
-    const palm=art.add([.749*s,1.541,.351],elbow,'Palm');
-    return {s,shoulder,elbow,palm};
+  const art = new Armature(),
+    shell = new Shell();
+  const root = art.add([0, 0, 0], -1, 'Boots');
+  const spine = art.add([0, 1.031, 0.008], root, 'Spine');
+  const hood = art.add([0, 1.642, 0.061], spine, 'Hood');
+  const mantle = art.add([0, 1.467, -0.14], spine, 'Mantle');
+  const hem = art.add([0, 0.879, -0.469], mantle, 'Hem');
+  const arms = sides.map(s => {
+    const shoulder = art.add([0.232 * s, 1.501, 0.02], spine, 'Shoulder');
+    const elbow = art.add([0.519 * s, 1.321, 0.179], shoulder, 'Elbow');
+    const palm = art.add([0.749 * s, 1.541, 0.351], elbow, 'Palm');
+    return { s, shoulder, elbow, palm };
   });
-  const rings=(rows:Ring[],bone:Weight,colour:number,detail=10)=>shell.sweep(rows,detail,colour,bone,{axis,shape:.87});
-  rings([[0,.639,.04,.247,.195],[0,.838,.009,.229,.182],[0,1.054,0,.185,.134]],root,coal);
-  rings([[0,1.017,.002,.174,.14],[0,1.179,.021,.196,.127],[0,1.378,.024,.232,.153],
-    [0,1.511,.015,.268,.134],[0,1.611,.016,.117,.093]],spine,coal);
-  rings([[0,1.019,.011,.201,.151],[0,1.126,.015,.21,.151]],spine,hide);
-  rings([[0,1.087,.014,.21,.161],[0,1.113,.014,.214,.161]],spine,copper);
-  shell.ellipsoid([0,1.074,.166],[.072,.051,.019],spine,copper,8,[0,0,0],.51);
-  shell.ellipsoid([0,1.074,.181],[.042,.027,.013],spine,coal,7,[0,0,0],.64);
+  const rings = (rows: Ring[], bone: Weight, colour: number, detail = 10) =>
+    shell.sweep(rows, detail, colour, bone, { axis, shape: 0.87 });
+  rings(
+    [
+      [0, 0.639, 0.04, 0.247, 0.195],
+      [0, 0.838, 0.009, 0.229, 0.182],
+      [0, 1.054, 0, 0.185, 0.134]
+    ],
+    root,
+    coal
+  );
+  rings(
+    [
+      [0, 1.017, 0.002, 0.174, 0.14],
+      [0, 1.179, 0.021, 0.196, 0.127],
+      [0, 1.378, 0.024, 0.232, 0.153],
+      [0, 1.511, 0.015, 0.268, 0.134],
+      [0, 1.611, 0.016, 0.117, 0.093]
+    ],
+    spine,
+    coal
+  );
+  rings(
+    [
+      [0, 1.019, 0.011, 0.201, 0.151],
+      [0, 1.126, 0.015, 0.21, 0.151]
+    ],
+    spine,
+    hide
+  );
+  rings(
+    [
+      [0, 1.087, 0.014, 0.21, 0.161],
+      [0, 1.113, 0.014, 0.214, 0.161]
+    ],
+    spine,
+    copper
+  );
+  shell.ellipsoid([0, 1.074, 0.166], [0.072, 0.051, 0.019], spine, copper, 8, [0, 0, 0], 0.51);
+  shell.ellipsoid([0, 1.074, 0.181], [0.042, 0.027, 0.013], spine, coal, 7, [0, 0, 0], 0.64);
   // Heavy split coat. The leading boot is outside the slit in the skirt.
-  for(const {s,shoulder,elbow,palm} of arms) {
-    const pt=(x:number,y:number,z:number):Point3=>[s*x,y,z];
-    const row=(x:number,y:number,z:number,r:number,d=r):Ring=>[...pt(x,y,z),r,d];
-    const f=s*.153;
-    rings([row(.138,.832,f*.53,.121),row(.196,.598,f,.104),row(.216,.433,f,.079)],root,coal,8);
-    rings([row(.212,.469,f,.093),row(.218,.329,f,.084),row(.242,.101,f,.069)],root,hide,8);
-    rings([row(.221,.414,f,.094),row(.223,.395,f,.092)],root,copper,7);
-    shell.ellipsoid(pt(.249,.073,f+.046),[.087,.073,.16],root,black,8,[.09,s*.179,0],.69);
-    for(let i=0;i<=8;i++){
-      const v=i/8;
-      for(let j=0;j<=12;j++) {
-        const u=j/12,phi=.056+u*3.095+v*.354*(1-u);
-        const fold=Math.cos(u*26+v*1.7)*(.012+.046*v);
-        const w=.184+.224*v+fold;
-        const p=V(s*w*Math.sin(phi),1.083-v*(.869-.155*Math.cos(phi)+fold),
-          .013+Math.cos(phi)*(.149+.17*v+fold)-v*v*.117);
-        const c=j===0||i===8?copper:j<4?rust:coal;
-        const ix=shell.add(p,c,[spine,root,ease(v*5.7)],u,v);
-        if(i&&j)shell.quad(ix-14,ix-1,ix,ix-13);
+  for (const { s, shoulder, elbow, palm } of arms) {
+    const pt = (x: number, y: number, z: number): Point3 => [s * x, y, z];
+    const row = (x: number, y: number, z: number, r: number, d = r): Ring => [...pt(x, y, z), r, d];
+    const f = s * 0.153;
+    rings(
+      [row(0.138, 0.832, f * 0.53, 0.121), row(0.196, 0.598, f, 0.104), row(0.216, 0.433, f, 0.079)],
+      root,
+      coal,
+      8
+    );
+    rings([row(0.212, 0.469, f, 0.093), row(0.218, 0.329, f, 0.084), row(0.242, 0.101, f, 0.069)], root, hide, 8);
+    rings([row(0.221, 0.414, f, 0.094), row(0.223, 0.395, f, 0.092)], root, copper, 7);
+    shell.ellipsoid(pt(0.249, 0.073, f + 0.046), [0.087, 0.073, 0.16], root, black, 8, [0.09, s * 0.179, 0], 0.69);
+    for (let i = 0; i <= 8; i++) {
+      const v = i / 8;
+      for (let j = 0; j <= 12; j++) {
+        const u = j / 12,
+          phi = 0.056 + u * 3.095 + v * 0.354 * (1 - u);
+        const fold = Math.cos(u * 26 + v * 1.7) * (0.012 + 0.046 * v);
+        const w = 0.184 + 0.224 * v + fold;
+        const p = V(
+          s * w * Math.sin(phi),
+          1.083 - v * (0.869 - 0.155 * Math.cos(phi) + fold),
+          0.013 + Math.cos(phi) * (0.149 + 0.17 * v + fold) - v * v * 0.117
+        );
+        const c = j === 0 || i === 8 ? copper : j < 4 ? rust : coal;
+        const ix = shell.add(p, c, [spine, root, ease(v * 5.7)], u, v);
+        if (i && j) shell.quad(ix - 14, ix - 1, ix, ix - 13);
       }
     }
-    for(let i=0;i<=10;i++) {
-      const v=i/10;
-      for(let j=0;j<=5;j++) {
-        const f=j/5;
-        const ripple=Math.sin(f*9.234-v*5.219)*(.017+.044*v);
-        const p=V(s*(.087+.157*f+.523*v*v)+.193*v*v,1.562-.052*f-v*(1.437-.194*f+.067*s),
-          .197-.166*f-.992*v*v+ripple);
-        const c=j===0||i===9?copper:j===1?rust:cloak;
-        const ix=shell.add(p,c,[spine,mantle,ease(v*1.653)],f,v);
-        if(i&&j)shell.quad(ix-7,ix-1,ix,ix-6);
+    for (let i = 0; i <= 10; i++) {
+      const v = i / 10;
+      for (let j = 0; j <= 5; j++) {
+        const f = j / 5;
+        const ripple = Math.sin(f * 9.234 - v * 5.219) * (0.017 + 0.044 * v);
+        const p = V(
+          s * (0.087 + 0.157 * f + 0.523 * v * v) + 0.193 * v * v,
+          1.562 - 0.052 * f - v * (1.437 - 0.194 * f + 0.067 * s),
+          0.197 - 0.166 * f - 0.992 * v * v + ripple
+        );
+        const c = j === 0 || i === 9 ? copper : j === 1 ? rust : cloak;
+        const ix = shell.add(p, c, [spine, mantle, ease(v * 1.653)], f, v);
+        if (i && j) shell.quad(ix - 7, ix - 1, ix, ix - 6);
       }
     }
-    rings([row(.047,1.122,.154,.017),row(.141,1.32,.163,.032),row(.208,1.527,.101,.048),
-      row(.218,1.561,-.051,.026)],spine,cloak,6);
-    shell.sweep([row(.032,1.124,.167,.006),row(.137,1.346,.19,.011),row(.192,1.522,.136,.014)],5,trim,spine);
-    shell.ellipsoid(pt(.257,1.482,.044),[.146,.135,.167],shoulder,rust,9,[.29,0,-s*.435]);
-    shell.sweep([row(.21,1.503,.017,.123),row(.316,1.439,.073,.137),
-      row(.43,1.382,.122,.106),row(.535,1.316,.178,.086)],9,coal,shoulder);
-    for(let i=0;i<3;i++){
-      const d=i*.057;
-      shell.sweep([row(.183+d,1.58-d*.323,.084,.072,.023),row(.276+d,1.586-d*.591,.05,.162,.054),
-        row(.347+d,1.633-d*.789,-.035,.081,.029),row(.413+d,1.693-d*.997,-.106,.005)],
-        7,(t,a)=>t>.62?copper:Math.cos(a)>.256?cloak:rust,shoulder,{shape:.69});
+    rings(
+      [
+        row(0.047, 1.122, 0.154, 0.017),
+        row(0.141, 1.32, 0.163, 0.032),
+        row(0.208, 1.527, 0.101, 0.048),
+        row(0.218, 1.561, -0.051, 0.026)
+      ],
+      spine,
+      cloak,
+      6
+    );
+    shell.sweep(
+      [row(0.032, 1.124, 0.167, 0.006), row(0.137, 1.346, 0.19, 0.011), row(0.192, 1.522, 0.136, 0.014)],
+      5,
+      trim,
+      spine
+    );
+    shell.ellipsoid(pt(0.257, 1.482, 0.044), [0.146, 0.135, 0.167], shoulder, rust, 9, [0.29, 0, -s * 0.435]);
+    shell.sweep(
+      [
+        row(0.21, 1.503, 0.017, 0.123),
+        row(0.316, 1.439, 0.073, 0.137),
+        row(0.43, 1.382, 0.122, 0.106),
+        row(0.535, 1.316, 0.178, 0.086)
+      ],
+      9,
+      coal,
+      shoulder
+    );
+    for (let i = 0; i < 3; i++) {
+      const d = i * 0.057;
+      shell.sweep(
+        [
+          row(0.183 + d, 1.58 - d * 0.323, 0.084, 0.072, 0.023),
+          row(0.276 + d, 1.586 - d * 0.591, 0.05, 0.162, 0.054),
+          row(0.347 + d, 1.633 - d * 0.789, -0.035, 0.081, 0.029),
+          row(0.413 + d, 1.693 - d * 0.997, -0.106, 0.005)
+        ],
+        7,
+        (t, a) => (t > 0.62 ? copper : Math.cos(a) > 0.256 ? cloak : rust),
+        shoulder,
+        { shape: 0.69 }
+      );
     }
-    shell.ellipsoid(pt(.517,1.323,.178),[.099,.098,.095],elbow,coal,8);
-    shell.sweep([row(.51,1.319,.171,.109),row(.568,1.355,.234,.116),
-      row(.636,1.421,.289,.079),row(.728,1.522,.352,.049)],9,(t,a)=>t<.4?rust:hide,elbow);
-    for(let i=0;i<3;i++){
-      const d=.039*i,r=.108-.013*i;
-      shell.sweep([row(.621+d,1.407+d,.271+d*.692,r),row(.631+d,1.418+d,.282+d*.692,r)],7,
-        i===1?cloak:trim,elbow);
+    shell.ellipsoid(pt(0.517, 1.323, 0.178), [0.099, 0.098, 0.095], elbow, coal, 8);
+    shell.sweep(
+      [
+        row(0.51, 1.319, 0.171, 0.109),
+        row(0.568, 1.355, 0.234, 0.116),
+        row(0.636, 1.421, 0.289, 0.079),
+        row(0.728, 1.522, 0.352, 0.049)
+      ],
+      9,
+      (t, a) => (t < 0.4 ? rust : hide),
+      elbow
+    );
+    for (let i = 0; i < 3; i++) {
+      const d = 0.039 * i,
+        r = 0.108 - 0.013 * i;
+      shell.sweep(
+        [row(0.621 + d, 1.407 + d, 0.271 + d * 0.692, r), row(0.631 + d, 1.418 + d, 0.282 + d * 0.692, r)],
+        7,
+        i === 1 ? cloak : trim,
+        elbow
+      );
     }
-    shell.ellipsoid(pt(.754,1.553,.352),[.067,.073,.046],palm,sallow,8,[-.248,0,-s*.24]);
-    shell.ellipsoid(pt(.752,1.561,.393),[.033,.031,.011],palm,blaze,7);
-    for(let j=0;j<5;j++){
-      const f=j/4,x=.697+.104*f,y=1.604+.015*Math.sin(f*Math.PI);
-      const h=j? .085+.025*Math.sin(f*Math.PI) : .057;
-      shell.sweep([row(x,y,.352,.017),row(x+(f-.5)*.045,y+h*.61,.373,.014),
-        row(x+(f-.5)*.059,y+h,.412,.008),row(x+(f-.5)*.039,y+h-.013,.43,.003)],5,
-        t=>t>.64?black:ash,palm);
+    shell.ellipsoid(pt(0.754, 1.553, 0.352), [0.067, 0.073, 0.046], palm, sallow, 8, [-0.248, 0, -s * 0.24]);
+    shell.ellipsoid(pt(0.752, 1.561, 0.393), [0.033, 0.031, 0.011], palm, blaze, 7);
+    for (let j = 0; j < 5; j++) {
+      const f = j / 4,
+        x = 0.697 + 0.104 * f,
+        y = 1.604 + 0.015 * Math.sin(f * Math.PI);
+      const h = j ? 0.085 + 0.025 * Math.sin(f * Math.PI) : 0.057;
+      shell.sweep(
+        [
+          row(x, y, 0.352, 0.017),
+          row(x + (f - 0.5) * 0.045, y + h * 0.61, 0.373, 0.014),
+          row(x + (f - 0.5) * 0.059, y + h, 0.412, 0.008),
+          row(x + (f - 0.5) * 0.039, y + h - 0.013, 0.43, 0.003)
+        ],
+        5,
+        t => (t > 0.64 ? black : ash),
+        palm
+      );
     }
-    shell.sweep([row(.718,1.519,.386,.006),row(.754,1.554,.393,.008),
-      row(.796,1.612,.359,.003)],5,ember,palm);
+    shell.sweep(
+      [row(0.718, 1.519, 0.386, 0.006), row(0.754, 1.554, 0.393, 0.008), row(0.796, 1.612, 0.359, 0.003)],
+      5,
+      ember,
+      palm
+    );
   }
   // One continuous, wind-lifted cloak. An offset wave in the hem creates
   // unequal lengths of fabric instead of a perfectly straight edge.
-  const shade=new T.Color(),low=new T.Color(rust),high=new T.Color(copper);
-  for(let i=0;i<=14;i++){
-    const v=i/14;
-    for(let j=0;j<=34;j++) {
-      const u=j/34,f=u*2-1;
-      const ripple=Math.sin(u*37.699+v*2.37)*(.032+.056*v);
-      const fray=.114*Math.sin(j*17)+.061*Math.cos(j*5);
-      const p=V(f*(.266+v*.546)+.347*v*v,
-        1.632-.105*Math.abs(f)-v*(1.41-.307*f*f-v**4*fray),
-        -.157-.298*v-.739*v*v+.301*f*f+ripple);
-      const weight:Weight=v<.45?[spine,mantle,ease(v*3.2)]:[mantle,hem,ease((v-.45)*2.12)];
-      shade.copy(low).lerp(high,.273+.152*Math.sin(u*37.699)+.11*Math.cos(v*7.7+u*29));
-      if(i===13||j===1||j===33) shade.set(copper);
-      if(i===14||j===0||j===34) shade.set(rust);
-      const ix=shell.add(p,shade,weight,u,v);
-      if(i&&j) shell.quad(ix-36,ix-1,ix,ix-35);
+  const shade = new T.Color(),
+    low = new T.Color(rust),
+    high = new T.Color(copper);
+  for (let i = 0; i <= 14; i++) {
+    const v = i / 14;
+    for (let j = 0; j <= 34; j++) {
+      const u = j / 34,
+        f = u * 2 - 1;
+      const ripple = Math.sin(u * 37.699 + v * 2.37) * (0.032 + 0.056 * v);
+      const fray = 0.114 * Math.sin(j * 17) + 0.061 * Math.cos(j * 5);
+      const p = V(
+        f * (0.266 + v * 0.546) + 0.347 * v * v,
+        1.632 - 0.105 * Math.abs(f) - v * (1.41 - 0.307 * f * f - v ** 4 * fray),
+        -0.157 - 0.298 * v - 0.739 * v * v + 0.301 * f * f + ripple
+      );
+      const weight: Weight = v < 0.45 ? [spine, mantle, ease(v * 3.2)] : [mantle, hem, ease((v - 0.45) * 2.12)];
+      shade.copy(low).lerp(high, 0.273 + 0.152 * Math.sin(u * 37.699) + 0.11 * Math.cos(v * 7.7 + u * 29));
+      if (i === 13 || j === 1 || j === 33) shade.set(copper);
+      if (i === 14 || j === 0 || j === 34) shade.set(rust);
+      const ix = shell.add(p, shade, weight, u, v);
+      if (i && j) shell.quad(ix - 36, ix - 1, ix, ix - 35);
     }
   }
   // The hood turns inward around a shadowed face. Sculpt the lip separately
   // from the cheekbones so the red eye marks remain legible from the air.
-  rings([[0,1.54,.014,.281,.193],[0,1.616,.019,.237,.187],[0,1.698,.011,.211,.168]],spine,rust,14);
-  rings([[0,1.561,.021,.28,.21],[0,1.586,.021,.263,.203]],spine,copper,14);
-  shell.ellipsoid([0,1.541,.236],[.054,.079,.024],spine,trim,8,[0,0,0],.795);
-  shell.ellipsoid([0,1.548,.25],[.03,.052,.018],spine,ember,7);
-  for(let i=0;i<4;i++) {
-    const y=1.218+.054*i;
-    shell.sweep([[-.13,y+.053,.166,.009],[0,y,.201,.012],[.13,y+.053,.166,.009]],5,
-      i%2?hide:copper,spine,{sub:2});
+  rings(
+    [
+      [0, 1.54, 0.014, 0.281, 0.193],
+      [0, 1.616, 0.019, 0.237, 0.187],
+      [0, 1.698, 0.011, 0.211, 0.168]
+    ],
+    spine,
+    rust,
+    14
+  );
+  rings(
+    [
+      [0, 1.561, 0.021, 0.28, 0.21],
+      [0, 1.586, 0.021, 0.263, 0.203]
+    ],
+    spine,
+    copper,
+    14
+  );
+  shell.ellipsoid([0, 1.541, 0.236], [0.054, 0.079, 0.024], spine, trim, 8, [0, 0, 0], 0.795);
+  shell.ellipsoid([0, 1.548, 0.25], [0.03, 0.052, 0.018], spine, ember, 7);
+  for (let i = 0; i < 4; i++) {
+    const y = 1.218 + 0.054 * i;
+    shell.sweep(
+      [
+        [-0.13, y + 0.053, 0.166, 0.009],
+        [0, y, 0.201, 0.012],
+        [0.13, y + 0.053, 0.166, 0.009]
+      ],
+      5,
+      i % 2 ? hide : copper,
+      spine,
+      { sub: 2 }
+    );
   }
-  shell.ellipsoid([0,1.803,-.007],[.185,.212,.202],hood,black,12);
-  const profile=[
-    [.024,.056,-.243],[.143,.168,-.17],[.222,.23,-.051],[.217,.248,.068],
-    [.179,.204,.171],[.168,.19,.186],[.146,.171,.168],[.139,.158,.126]
+  shell.ellipsoid([0, 1.803, -0.007], [0.185, 0.212, 0.202], hood, black, 12);
+  const profile = [
+    [0.024, 0.056, -0.243],
+    [0.143, 0.168, -0.17],
+    [0.222, 0.23, -0.051],
+    [0.217, 0.248, 0.068],
+    [0.179, 0.204, 0.171],
+    [0.168, 0.19, 0.186],
+    [0.146, 0.171, 0.168],
+    [0.139, 0.158, 0.126]
   ];
-  for(let i=0;i<profile.length;i++) {
-    const [w,h,z]=profile[i];
-    for(let j=0;j<=24;j++) {
-      const u=j/24,phi=TAU*u,up=Math.cos(phi);
-      const peak=Math.max(0,up)**8;
-      const crease=Math.sin(phi*9+i*.371)*.011*ease((7-i)*.63);
-      const p=V((w+crease)*Math.sin(phi),1.788+(h+crease)*up+.049*peak,.012+z+(.098*up+.087*peak)*ease((i-2)/3));
-      const c=i===5?copper:i===4?cloak:i>5?black:Math.sin(phi*4)>.68?rust:cloak;
-      const ix=shell.add(p,c,hood,u,i/7);
-      if(i&&j)shell.quad(ix-26,ix-1,ix,ix-25);
+  for (let i = 0; i < profile.length; i++) {
+    const [w, h, z] = profile[i];
+    for (let j = 0; j <= 24; j++) {
+      const u = j / 24,
+        phi = TAU * u,
+        up = Math.cos(phi);
+      const peak = Math.max(0, up) ** 8;
+      const crease = Math.sin(phi * 9 + i * 0.371) * 0.011 * ease((7 - i) * 0.63);
+      const p = V(
+        (w + crease) * Math.sin(phi),
+        1.788 + (h + crease) * up + 0.049 * peak,
+        0.012 + z + (0.098 * up + 0.087 * peak) * ease((i - 2) / 3)
+      );
+      const c = i === 5 ? copper : i === 4 ? cloak : i > 5 ? black : Math.sin(phi * 4) > 0.68 ? rust : cloak;
+      const ix = shell.add(p, c, hood, u, i / 7);
+      if (i && j) shell.quad(ix - 26, ix - 1, ix, ix - 25);
     }
   }
-  const inside=shell.add(V(0,1.784,.054),black,hood,.5,.5);
-  for(let i=0;i<24;i++)shell.triangle(inside,inside-25+i,inside-24+i);
-  shell.ellipsoid([0,1.773,.136],[.109,.151,.117],hood,shadow,16,[-.156,0,0],.877);
-  rings([[0,1.695,.149,.068,.079],[0,1.732,.155,.085,.09],
-    [0,1.769,.151,.103,.101],[0,1.798,.149,.107,.087],[0,1.821,.145,.105,.093],
-    [0,1.874,.115,.092,.098],[0,1.916,.08,.044,.053]],hood,sallow,12);
-  shell.ellipsoid([0,1.858,.152],[.109,.066,.068],hood,shadow,12);
-  shell.sweep([[-.115,1.819,.135,.012],[-.073,1.856,.214,.021],[0,1.868,.23,.023],
-    [.072,1.857,.216,.021],[.115,1.813,.139,.011]],8,coal,hood,{sub:2});
-  shell.ellipsoid([0,1.859,.237],[.018,.027,.009],hood,copper,7,[0,0,0],1.65);
-  shell.sweep([[0,1.853,.224,.004],[0,1.791,.242,.012],[0,1.758,.271,.018],
-    [0,1.747,.251,.015],[0,1.749,.236,.006]],8,(t,a)=>t>.66?shadow:Math.sin(a)>.63?ash:sallow,hood,{sub:2});
+  const inside = shell.add(V(0, 1.784, 0.054), black, hood, 0.5, 0.5);
+  for (let i = 0; i < 24; i++) shell.triangle(inside, inside - 25 + i, inside - 24 + i);
+  shell.ellipsoid([0, 1.773, 0.136], [0.109, 0.151, 0.117], hood, shadow, 16, [-0.156, 0, 0], 0.877);
+  rings(
+    [
+      [0, 1.695, 0.149, 0.068, 0.079],
+      [0, 1.732, 0.155, 0.085, 0.09],
+      [0, 1.769, 0.151, 0.103, 0.101],
+      [0, 1.798, 0.149, 0.107, 0.087],
+      [0, 1.821, 0.145, 0.105, 0.093],
+      [0, 1.874, 0.115, 0.092, 0.098],
+      [0, 1.916, 0.08, 0.044, 0.053]
+    ],
+    hood,
+    sallow,
+    12
+  );
+  shell.ellipsoid([0, 1.858, 0.152], [0.109, 0.066, 0.068], hood, shadow, 12);
+  shell.sweep(
+    [
+      [-0.115, 1.819, 0.135, 0.012],
+      [-0.073, 1.856, 0.214, 0.021],
+      [0, 1.868, 0.23, 0.023],
+      [0.072, 1.857, 0.216, 0.021],
+      [0.115, 1.813, 0.139, 0.011]
+    ],
+    8,
+    coal,
+    hood,
+    { sub: 2 }
+  );
+  shell.ellipsoid([0, 1.859, 0.237], [0.018, 0.027, 0.009], hood, copper, 7, [0, 0, 0], 1.65);
+  shell.sweep(
+    [
+      [0, 1.853, 0.224, 0.004],
+      [0, 1.791, 0.242, 0.012],
+      [0, 1.758, 0.271, 0.018],
+      [0, 1.747, 0.251, 0.015],
+      [0, 1.749, 0.236, 0.006]
+    ],
+    8,
+    (t, a) => (t > 0.66 ? shadow : Math.sin(a) > 0.63 ? ash : sallow),
+    hood,
+    { sub: 2 }
+  );
 
-  rings([[0,1.598,.095,.19,.138],[0,1.66,.106,.167,.162],[0,1.711,.13,.12,.133],
-    [0,1.761,.148,.108,.122]],hood,coal,14);
-  for(let i=0;i<3;i++) {
-    const y=1.671+i*.032;
-    shell.sweep([[-.147,y-.018,.131,.014,.017],[-.098,y-.009,.231,.016,.029],
-      [.008,y,.261,.018,.028],[.077,y+.011,.246,.016,.031],[.132,y+.018,.174,.014,.018]],8,
-      (t,a)=>Math.cos(a)>.59?hide:coal,hood,{sub:2});
+  rings(
+    [
+      [0, 1.598, 0.095, 0.19, 0.138],
+      [0, 1.66, 0.106, 0.167, 0.162],
+      [0, 1.711, 0.13, 0.12, 0.133],
+      [0, 1.761, 0.148, 0.108, 0.122]
+    ],
+    hood,
+    coal,
+    14
+  );
+  for (let i = 0; i < 3; i++) {
+    const y = 1.671 + i * 0.032;
+    shell.sweep(
+      [
+        [-0.147, y - 0.018, 0.131, 0.014, 0.017],
+        [-0.098, y - 0.009, 0.231, 0.016, 0.029],
+        [0.008, y, 0.261, 0.018, 0.028],
+        [0.077, y + 0.011, 0.246, 0.016, 0.031],
+        [0.132, y + 0.018, 0.174, 0.014, 0.018]
+      ],
+      8,
+      (t, a) => (Math.cos(a) > 0.59 ? hide : coal),
+      hood,
+      { sub: 2 }
+    );
   }
-  for(const s of sides){
-    const row=(x:number,y:number,z:number,r:number):Ring=>[s*x,y,z,r];
-    shell.ellipsoid([s*.058,1.782,.226],[.042,.034,.012],hood,sallow,9,[0,s*.42,s*.217]);
-    shell.ellipsoid([s*.056,1.796,.231],[.044,.023,.015],hood,black,9,[0,s*.419,s*.141]);
-    shell.ellipsoid([s*.051,1.795,.246],[.026,.009,.006],hood,ember,10,[0,s*.374,s*.173]);
-    shell.ellipsoid([s*.051,1.795,.25],[.011,.009,.004],hood,blaze,9,[0,s*.374,s*.173]);
-    shell.ellipsoid([s*.051,1.795,.254],[.005,.007,.003],hood,black,7);
-    shell.sweep([row(.019,1.809,.243,.004),row(.059,1.811,.247,.006),row(.094,1.815,.214,.001)],6,sallow,hood);
-    shell.sweep([row(.019,1.793,.238,.003),row(.053,1.778,.244,.004),row(.091,1.797,.22,.001)],6,shadow,hood);
-    shell.sweep([row(.015,1.813,.237,.005),row(.057,1.827,.24,.008),row(.102,1.834,.192,.002)],
-      6,black,hood,{sub:2});
-    shell.sweep([row(.051,1.792,.25,.003),row(.061,1.773,.244,.002),row(.056,1.762,.248,.002),
-      row(.067,1.743,.233,.001)],5,ember,hood);
-    shell.sweep([row(.069,1.803,.241,.002),row(.084,1.816,.217,.003),row(.101,1.841,.176,.001)],5,ember,hood);
-    shell.sweep([row(.162,1.663,.061,.032),row(.196,1.575,.155,.036),row(.062,1.547,.224,.016)],7,copper,spine);
+  for (const s of sides) {
+    const row = (x: number, y: number, z: number, r: number): Ring => [s * x, y, z, r];
+    shell.ellipsoid([s * 0.058, 1.782, 0.226], [0.042, 0.034, 0.012], hood, sallow, 9, [0, s * 0.42, s * 0.217]);
+    shell.ellipsoid([s * 0.056, 1.796, 0.231], [0.044, 0.023, 0.015], hood, black, 9, [0, s * 0.419, s * 0.141]);
+    shell.ellipsoid([s * 0.051, 1.795, 0.246], [0.026, 0.009, 0.006], hood, ember, 10, [0, s * 0.374, s * 0.173]);
+    shell.ellipsoid([s * 0.051, 1.795, 0.25], [0.011, 0.009, 0.004], hood, blaze, 9, [0, s * 0.374, s * 0.173]);
+    shell.ellipsoid([s * 0.051, 1.795, 0.254], [0.005, 0.007, 0.003], hood, black, 7);
+    shell.sweep(
+      [row(0.019, 1.809, 0.243, 0.004), row(0.059, 1.811, 0.247, 0.006), row(0.094, 1.815, 0.214, 0.001)],
+      6,
+      sallow,
+      hood
+    );
+    shell.sweep(
+      [row(0.019, 1.793, 0.238, 0.003), row(0.053, 1.778, 0.244, 0.004), row(0.091, 1.797, 0.22, 0.001)],
+      6,
+      shadow,
+      hood
+    );
+    shell.sweep(
+      [row(0.015, 1.813, 0.237, 0.005), row(0.057, 1.827, 0.24, 0.008), row(0.102, 1.834, 0.192, 0.002)],
+      6,
+      black,
+      hood,
+      { sub: 2 }
+    );
+    shell.sweep(
+      [
+        row(0.051, 1.792, 0.25, 0.003),
+        row(0.061, 1.773, 0.244, 0.002),
+        row(0.056, 1.762, 0.248, 0.002),
+        row(0.067, 1.743, 0.233, 0.001)
+      ],
+      5,
+      ember,
+      hood
+    );
+    shell.sweep(
+      [row(0.069, 1.803, 0.241, 0.002), row(0.084, 1.816, 0.217, 0.003), row(0.101, 1.841, 0.176, 0.001)],
+      5,
+      ember,
+      hood
+    );
+    shell.sweep(
+      [row(0.162, 1.663, 0.061, 0.032), row(0.196, 1.575, 0.155, 0.036), row(0.062, 1.547, 0.224, 0.016)],
+      7,
+      copper,
+      spine
+    );
   }
   art.bones[0].updateMatrixWorld(true);
-  const skeleton=new T.Skeleton(art.bones);
-  const mesh=shell.mesh(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.58,metalness:.11}),skeleton,false);
-  return {mesh,art,hood,spine,mantle,hem,arms};
+  const skeleton = new T.Skeleton(art.bones);
+  const mesh = shell.mesh(
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.58, metalness: 0.11 }),
+    skeleton,
+    false
+  );
+  return { mesh, art, hood, spine, mantle, hem, arms };
 }
 
-function dress(mat:T.MeshStandardMaterial,death:T.Uniform<number>) {
-  mat.customProgramCacheKey=()=> 'venin-mantle';
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.ashAge=death;
-    const vary='varying vec3 cloth;\n';
-    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncloth=position;');
-    shader.fragmentShader=vary+'uniform float ashAge;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+function dress(mat: T.MeshStandardMaterial, death: T.Uniform<number>) {
+  mat.customProgramCacheKey = () => 'venin-mantle';
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.ashAge = death;
+    const vary = 'varying vec3 cloth;\n';
+    shader.vertexShader =
+      vary + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncloth=position;');
+    shader.fragmentShader =
+      vary +
+      'uniform float ashAge;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
       vec3 weave = vec3(dot(cloth,vec3(1.,.37,.56)),dot(cloth,vec3(.23,1.,-.5)),cloth.z);
       float grain = sin(weave.x*126.3)*cos(weave.y*92.1+weave.z*39.1);
       float soot = sin(weave.x*21.4+grain*.68)*sin(weave.y*31.8-weave.z*8.7);
@@ -209,48 +462,57 @@ function dress(mat:T.MeshStandardMaterial,death:T.Uniform<number>) {
       outgoingLight += vec3(1.,.024,.007)*max(0.,vColor.r-1.);
       if(ashAge>=0.) outgoingLight+=vec3(3.31,.071,.017)*(1.-smoothstep(.0,.15,life-ashAge));
       #include <opaque_fragment>
-    `);
+    `
+      );
   };
 }
 
 export function casters() {
-  const {mesh,art,hood,spine,mantle,hem,arms}=sculpt();
-  const parents=art.bones.map(b=>art.bones.indexOf(b.parent as T.Bone));
-  return (id:number)=>{
-    const group=new T.Group();
-    group.name='Venin '+id;
-    const bones=art.bones.map(b=>b.clone(false));
-    for(let i=1;i<bones.length;i++) bones[parents[i]].add(bones[i]);
-    const material=(mesh.material as T.MeshStandardMaterial).clone();
-    const ash=new T.Uniform(-1);
-    dress(material,ash);
-    const skin=new T.SkinnedMesh(mesh.geometry,material);
-    skin.bind(new T.Skeleton(bones,mesh.skeleton.boneInverses),new T.Matrix4());
-    skin.boundingSphere=new T.Sphere(V(0,1,0),2.31);
-    group.add(bones[0],skin);
-    const hands=[V(),V()];
-    function pose(t:number,age:number,selected:boolean,reduced:boolean,look:number,elevation:number) {
-      const dead=age>=0;
-      group.visible=age<.73;
-      if(!group.visible) return;
-      ash.value=dead?age*1.64:-1;
-      const flicker=reduced?.37:1;
-      const slump=dead?ease(age*2.63):0;
-      const wind=flicker*Math.sin(t*3.37+id*1.816);
-      const pulse=flicker*Math.sin(t*1.96+id*1.92);
-      bones[spine].rotation.set(-.04-.09*slump+.039*pulse,.133*pulse+.428*look,.038*wind);
-      bones[hood].rotation.set(-.04-.043*pulse-.49*slump-.482*elevation,.068*wind+.778*look,.083*slump-.031*look);
-      bones[mantle].rotation.set(.152*wind,.137*pulse,-.079*wind);
-      bones[hem].rotation.set(.264*wind+.147,.189*flicker*Math.sin(t*4.19+id),.071*wind);
-      for(let i=0;i<2;i++){
-        const {s,shoulder,elbow,palm}=arms[i];
-        const lift=(selected?.147:0)+.244*s*pulse+.079*wind;
-        bones[shoulder].rotation.set(-.187*s*pulse,-s*.186,s*(lift+.551*slump));
-        bones[elbow].rotation.set(.174*s*wind,-s*(.128+.119*pulse),s*(.172*s*pulse-.249*slump));
-        bones[palm].rotation.set(.197*s*wind,.117*pulse,.223*wind);
-        bones[palm].localToWorld(hands[i].set(0,.132,.042));
+  const { mesh, art, hood, spine, mantle, hem, arms } = sculpt();
+  const parents = art.bones.map(b => art.bones.indexOf(b.parent as T.Bone));
+  return (id: number) => {
+    const group = new T.Group();
+    group.name = 'Venin ' + id;
+    const bones = art.bones.map(b => b.clone(false));
+    for (let i = 1; i < bones.length; i++) bones[parents[i]].add(bones[i]);
+    const material = (mesh.material as T.MeshStandardMaterial).clone();
+    const ash = new T.Uniform(-1);
+    dress(material, ash);
+    const skin = new T.SkinnedMesh(mesh.geometry, material);
+    skin.bind(new T.Skeleton(bones, mesh.skeleton.boneInverses), new T.Matrix4());
+    skin.boundingSphere = new T.Sphere(V(0, 1, 0), 2.31);
+    group.add(bones[0], skin);
+    const hands = [V(), V()];
+    function pose(t: number, age: number, selected: boolean, reduced: boolean, look: number, elevation: number) {
+      const dead = age >= 0;
+      group.visible = age < 0.73;
+      if (!group.visible) return;
+      ash.value = dead ? age * 1.64 : -1;
+      const flicker = reduced ? 0.37 : 1;
+      const slump = dead ? ease(age * 2.63) : 0;
+      const wind = flicker * Math.sin(t * 3.37 + id * 1.816);
+      const pulse = flicker * Math.sin(t * 1.96 + id * 1.92);
+      bones[spine].rotation.set(-0.04 - 0.09 * slump + 0.039 * pulse, 0.133 * pulse + 0.428 * look, 0.038 * wind);
+      bones[hood].rotation.set(
+        -0.04 - 0.043 * pulse - 0.49 * slump - 0.482 * elevation,
+        0.068 * wind + 0.778 * look,
+        0.083 * slump - 0.031 * look
+      );
+      bones[mantle].rotation.set(0.152 * wind, 0.137 * pulse, -0.079 * wind);
+      bones[hem].rotation.set(0.264 * wind + 0.147, 0.189 * flicker * Math.sin(t * 4.19 + id), 0.071 * wind);
+      for (let i = 0; i < 2; i++) {
+        const { s, shoulder, elbow, palm } = arms[i];
+        const lift = (selected ? 0.147 : 0) + 0.244 * s * pulse + 0.079 * wind;
+        bones[shoulder].rotation.set(-0.187 * s * pulse, -s * 0.186, s * (lift + 0.551 * slump));
+        bones[elbow].rotation.set(
+          0.174 * s * wind,
+          -s * (0.128 + 0.119 * pulse),
+          s * (0.172 * s * pulse - 0.249 * slump)
+        );
+        bones[palm].rotation.set(0.197 * s * wind, 0.117 * pulse, 0.223 * wind);
+        bones[palm].localToWorld(hands[i].set(0, 0.132, 0.042));
       }
     }
-    return {group,skin,hands,pose};
+    return { group, skin, hands, pose };
   };
 }

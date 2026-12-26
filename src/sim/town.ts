@@ -63,6 +63,7 @@ for (let i = 0; i <= 13; i++) {
 }
 
 export const carts: Plan[] = [[27,-206.88],[31,-215.12]];
+export const timbers = [[55,-221,.19],[22,-224,Math.PI/2],[22,-198,Math.PI/2],[37,-181,-.07]];
 export const stalls = [
   [126,-219,.08,0x9e4134], [133,-219,-.11,0x455450], [126,-199,Math.PI,0x536475],
   [213,-222,Math.PI-.16,0x415e58], [184,-209,Math.PI-.17,0xb48643]
@@ -252,6 +253,9 @@ function buildSurvey() {
   for (const [x,z] of streetlights) tile(Math.round(x),Math.round(z),5.4);
   for (const [x,z] of carts) tile(x,Math.round(z),2.41);
   for (const [x,z] of stalls) for (let i=-2; i<=2; i++) tile(x+i,z,3.5);
+  for (const [x,z,a] of timbers) for (let i=-2; i<=2; i++) {
+    tile(Math.round(x+i*Math.cos(a)),Math.round(z-i*Math.sin(a)),2.07);
+  }
   tile(133,-200,3.7);
   return grid;
 }

@@ -1,16 +1,18 @@
 import { random } from '../scene/kit';
 import { clamp, mix, PI, TAU } from '../sim/course';
 import type { Ground } from '../sim/land';
-import { escape, ridgeWall, spurs, terraces, town, type Plan } from '../sim/town';
+import { carts, escape, ledges, ridgeWall, stalls, terraces, timbers, town, type Plan } from '../sim/town';
 import { Mason, black, brass, canvas, cavity, cobbles, lamp, limestone, seal, soil, stone, strata, vault, wood, type P } from './mason';
 
 const timber = 0x86593b, ash = 0x786357;
 
 function pine(m: Mason, x: number, y: number, z: number, h: number, rand: () => number) {
+  m.detail = true;
   m.drum(x,y-2,z,h*.025,h*.009,h*.7+2,5,wood,0x795339);
   const tone = rand()>.72 ? 0x89955d : rand()<.5 ? 0x345648 : 0x435a4a;
   for (let level = 0; level < 4; level++) {
-    const crown: P = [x,y+h*(.59+.15*level),z];
+    m.detail = level>0;
+    const crown: P = [x,y+h*(level ? .59+.15*level : .98),z];
     const branches: P[] = [];
     for (let i = 0; i < 8; i++) {
       const a = (i+rand()*.35+level*.42)*TAU/8;
@@ -21,45 +23,30 @@ function pine(m: Mason, x: number, y: number, z: number, h: number, rand: () => 
       m.quad(branches[i],branches[(i+1)%branches.length],crown,crown,35,tone,1,1,.61+.46*rand());
     }
   }
+  m.detail = false;
 }
 
-function outcrops(m: Mason, land: Ground) {
+function outcrops(m: Mason) {
   const rand = random(337);
-  for (const [x,z,w,d,h] of spurs) {
-    const count = 14;
-    const toe = Math.min(-94,land.base(x,z)-town.y-18);
-    const ridges = Array.from({ length: count }, (_,i) => {
-      const theta = TAU*(i+.26*rand())/count, spur = .91 + .21*rand();
-      const rows: P[] = [[x,h+.51,z]];
-      for (const r of [.32,.46,.52,.67,.75,.91,1,1.21]) {
-        const offset = r*spur*(.959+.083*rand());
-        const crest = h - Math.max(0,r*r-.16)*121;
-        const y = r>1 ? Math.min(-224,toe) : crest + (rand()-.53)*(r<.4 ? 1.74 : 6.32);
-        rows.push([x+w*Math.cos(theta)*offset, y, z+d*Math.sin(theta)*offset]);
-      }
-      return rows;
-    });
-    ridges.forEach((left,i) => {
-      const right = ridges[(i+1)%count];
-      for (let j = 1; j < left.length; j++) {
-        m.quad(left[j],right[j],right[j-1],left[j-1],strata,0xdfd9d0,1,1,.67+.54*rand());
+  for (const { wall, pines } of ledges()) {
+    wall.forEach((a,i) => {
+      const b = wall[(i+1)%wall.length];
+      for (let j = 1; j < a.length; j++) {
+        m.quad(a[j-1],b[j-1],b[j],a[j],strata,0xdfd9d0,1,1,.67+.54*rand());
       }
     });
-    for (let i = 0; i < 5; i++) {
-      const a = TAU*(i*.2+rand()*.15), r = .09+.23*rand();
-      pine(m,x+r*w*Math.sin(a),h-.28,z+r*d*Math.cos(a),4.73+6.29*rand(),rand);
-    }
+    for (const p of pines) pine(m,p.x,p.y,p.z,p.height,rand);
   }
 }
 
 export function shelf(m: Mason, land: Ground, index: number) {
-  if (index===0) outcrops(m,land);
+  if (index===0) outcrops(m);
   const rand = random(357+index), edge = terraces[index];
   const centre: P = index ? [22,-.136,-212] : [168,-.136,-207];
   const wall: Plan[] = [];
   for (let i = 0; i < edge.length; i++) {
     const [x,z] = edge[i], [a,b] = edge[(i+1)%edge.length];
-    const count = Math.ceil(Math.hypot(a-x,b-z)/4.48);
+    const count = Math.ceil(Math.hypot(a-x,b-z)/5.06);
     for (let j = 0; j < count; j++) wall.push([mix(x,a,j/count), mix(z,b,j/count)]);
   }
   const cliff = wall.map(([x,z], i) => {
@@ -68,8 +55,8 @@ export function shelf(m: Mason, land: Ground, index: number) {
     const cut: P[] = [[x,-.136,z], [x,-2.6,z], [x-.29*nx,-3.04,z-.29*nz], [x+nx,-11.1,z+nz]];
     const floor = Math.min(land.base(x,z),land.base(x+8*nx,z+8*nz),land.base(x+17*nx,z+17*nz));
     const depth = town.y-floor+23;
-    for (let j = 0; j <= 22; j++) {
-      const h = 8.88 + (j/22)**1.28*depth;
+    for (let j = 0; j <= 17; j++) {
+      const h = 8.88 + (j/17)**1.28*depth;
       const fold = Math.sin(0.26*h + .14*x - .091*z);
       const r = clamp((h-4)*.21,1.39,17.6) * (.81+.19*rand() + fold*.07);
       cut.push([x+nx*r,-h+fold*1.45+rand()*1.51,z+nz*r]);
@@ -87,11 +74,13 @@ export function shelf(m: Mason, land: Ground, index: number) {
     const crossing = x>51 && x<95 && Math.abs(z+211)<9;
     if (!crossing) {
       m.beam([x,.13,z],[u,.13,v],.64,stone,0xc5b39b,.91);
+      m.detail = true;
       m.beam([x,.66,z],[u,.66,v],.84,limestone,0xdfcdb4,.18);
       if (i%3===0) {
         m.taper(x,-13,z,2.45,13.4,2.41,1.34,1.18,vault);
         m.box(x,.42,z,1.4,.53,1.34,limestone);
       }
+      m.detail = false;
     }
   }
 }
@@ -151,7 +140,9 @@ export function streets(m: Mason) {
   };
   for (let i = 0; i < 60; i++) {
     m.quad(road(i,-5.36),road(i,5.36),road(i+1,5.36),road(i+1,-5.36),cobbles,0xf6d8ad);
+    m.detail = true;
     for (const s of [-1,1]) m.beam(road(i,s*5.25),road(i+1,s*5.25),.39,limestone,0xc6b495,.21);
+    m.detail = false;
   }
   m.box(210,-.161,-228,22,.13,17.41,cobbles);
   m.box(131,-.181,-202,24,.15,12.4,cobbles);
@@ -169,11 +160,7 @@ export function streets(m: Mason) {
     }
     m.box(0,3.34,0,5.71,.16,.16,wood);
   };
-  awning(126,-219,.08,0x9e4134);
-  awning(133,-219,-.11,0x455450);
-  awning(126,-199,PI,0x536475);
-  awning(213,-222,PI-.16,0x415e58);
-  awning(184,-209,PI-.17,0xb48643);
+  for (const [x,z,angle,tint] of stalls) awning(x,z,angle,tint);
 
   // Stone well by the clock square, stacks of pit props in the freight yard.
   m.place(133,-200.29);
@@ -184,7 +171,7 @@ export function streets(m: Mason) {
   m.box(0,3.43,0,3.94,.29,.31,wood);
   m.box(0,1.47,0,.05,1.98,.06,black);
   m.drum(0,1.34,0,.28,.34,.42,8,wood,timber);
-  for (const [x,z,a] of [[55,-221,.19],[22,-224,PI/2],[22,-198,PI/2],[37,-181,-.07]]) {
+  for (const [x,z,a] of timbers) {
     m.place(x,z,a);
     for (let i=0; i<7; i++) m.box(0,-.11+i*.31,0,6.13-i*.22,.28,2.59-i*.17,wood,timber);
     for (const s of [-1,1]) m.box(s*1.82,0,0,.13,2.07,1.84,black);
@@ -261,7 +248,6 @@ export function quarry(m: Mason) {
     for (const s of [-1,1]) m.box(21.9,.096,z+s*.76,42.48,.13,.15,black);
   }
   m.detail = true;
-  cart(m,27,-206.88);
-  cart(m,31,-215.12);
+  for (const [x,z] of carts) cart(m,x,z);
   m.detail = false;
 }
