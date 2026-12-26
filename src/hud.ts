@@ -59,11 +59,12 @@ export class Hud {
       <div id="right-pad">${touchKey('brake', 'Brake')}${touchKey('dash', 'Surge')}</div>
       <div id="air-keys">${run.battle ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
         touchKey('pass', 'Draw') + touchKey('signal', 'Blade') + touchKey('power', 'Bolt') + touchKey('strike', 'Fire') :
+        run.match?.practice ? touchKey('follow', 'Follow') + touchKey('pass', 'Pass') :
         run.match ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
         touchKey('pass', 'Pass') + touchKey('signal', 'Signal') + touchKey('power', 'Power') +
         touchKey('strike', 'Intercept') : run.border ? touchKey('follow', 'Follow') +
-        (run.mode === 'night' ? touchKey('signal', 'Call') : '') : ''}</div>`;
-    if (run.match || run.border || run.battle) {
+        (run.mode === 'night' ? touchKey('signal', 'Call') : '') : run.landing ? touchKey('land', 'Land') : ''}</div>`;
+    if (run.match || run.border || run.battle || run.dive) {
       read('pressure').hidden = !(run.match || run.battle);
       read('right-score').innerHTML = '<small id="egg"></small><strong id="timer"></strong>';
       read('bearings').innerHTML = '<i></i><span id="course"></span>';
@@ -123,6 +124,55 @@ export class Hud {
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
     for (let i = count; i < this.marks.length; i++) this.marks[i].hidden = true;
+  }
+
+  private drill(run: Sortie, inverted: boolean) {
+    const k = keys[this.input.device];
+    write('area', 'Flight practice');
+    const m = run.match;
+    if (m) {
+      read('pressure').hidden = true;
+      write('objective', m.holder < 0 ? 'You carry the flag' : m.holderName + ' carries');
+      write('egg', 'Handoffs');
+      write('timer', m.passes + ' / 2');
+      write('course', 'Formation   ·   Hold ' + k.follow);
+      read('bearings').classList.toggle('tracking', this.input.pilot.follow);
+      write('call', m.notice?.text ?? 'Match their altitude and heading within ' + (run.f.index === 1 ? '90' : '59') + ' m.');
+      this.lastMarks = m.markers();
+      return m.passes === 2 ? '' : m.ready ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
+        'Hold ' + k.follow + '   Join formation';
+    }
+    const d = run.dive!;
+    write('objective', d.pulling ? 'Recover' : 'Power dive');
+    write('egg', 'Above training floor');
+    write('timer', d.room + ' m');
+    write('course', d.pulling ? 'Pull up' : 'Drop   ·   ' + d.needed + ' m');
+    write('call', d.pulling ? 'Climb now. Hold the nose up.' : 'Dive 72 m. Reach 37 m/s before you pull up.');
+    const up = inverted ? k.dive : k.lift, down = inverted ? k.lift : k.dive;
+    return d.pulling ? up + '   Pull up' : down + '   Dive';
+  }
+
+  private landing(run: Sortie) {
+    const l = run.landing!;
+    const pad = this.input.device === 'pad';
+    const phone = this.input.device === 'touch';
+    const action = l.action;
+    const label = (phone ? '' : pad ? 'L3   ' : 'L   ') + action;
+    const land = touch.querySelector<HTMLButtonElement>('[data-control="land"]')!;
+    land.hidden = !action;
+    land.textContent = action;
+    read('right-pad').hidden = l.active && l.phase !== 'approach';
+    hud.dataset.phase = l.phase;
+    write('area', 'Basgiath');
+    write('objective', l.active ? l.phase === 'grounded' ? 'Summit' : l.phase.replace('-', ' ') : 'Free flight');
+    this.lastMarks = l.phase === 'approach' ? [{ point: l.focus, name: 'Approach', color: 'gold', active: true }] : [];
+    write('call', l.active ? l.hint : '');
+    if (l.phase === 'approach' && !l.committed) return (phone ? 'Brake' : pad ? 'LT' : 'B') + '   Hold to land';
+    if (l.active) return action ? label : '';
+    if (run.time < 5.3) return phone ? 'Drag the sky to look around' : pad ? 'Right stick   Look around' :
+      'A / D  Bank    ·    W / S  Dive & climb    ·    Shift  Surge';
+    if (run.time < 11 || !l.ready && run.time < 16) return l.ready ? label + ' on the summit' : l.hint;
+    return '';
   }
 
   private defense(b: Battle) {
@@ -296,8 +346,10 @@ export class Hud {
     write('call', call);
     read('call').classList.toggle('alert', m.danger > 0.72 && !m.notice);
     const canPass = m.ready;
-    const hint = m.mark !== -1 && m.signal === -1 && !m.intel.has(m.mark) ?
+    const looking = m.mark !== -1 && m.signal === -1 && !m.intel.has(m.mark);
+    const hint = looking && m.guardsBroke && m.feints[m.mark] ?
       k.signal + '   Relay ' + towers[m.mark].name :
+      looking && m.focus !== -1 ? m.feints[m.mark] ? k.target + '   Change watch' : 'Draw closer. Watch the guards.' :
       canPass ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
         m.hot && !m.cooldown ? phone ? 'Intercept the pursuit' : k.strike + '   Intercept' :
           m.signal === -1 && m.focus === -1 ? k.target + '   Change course' : '';
@@ -324,7 +376,11 @@ export class Hud {
     if (this.lastPaint < 0 || run.time - this.lastPaint > 0.067) {
       this.lastPaint = run.time;
       let text = '';
-      if (run.battle) {
+      if (run.landing) {
+        text = this.landing(run);
+      } else if (run.dive || run.match?.practice) {
+        text = this.drill(run, inverted);
+      } else if (run.battle) {
         text = this.defense(run.battle);
         this.lastMarks = run.battle.markers();
       } else if (run.border) {

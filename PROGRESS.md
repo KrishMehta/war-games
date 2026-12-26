@@ -27,3 +27,7 @@ The keyboard and landscape touch runs in `node scripts/rescue-check.mjs` and `no
 The night departure, lake meeting and empty Athebyne garrison lead to a saved decision. Run `node scripts/border-check.mjs` and `node scripts/border-check.mjs --phone` to reload the decision, reach Eltuval and return to Athebyne. The defense route uses the same frontier and the street leading to the silver mine.
 
 The Resson defense now plays through to the mine and returns to the saved decision. `node scripts/battle-check.mjs` and its `--phone` run play both the loss and the successful defense. Verify the rendered road in `.work/battle/crossing.jpg` and the guided bolt in `.work/battle/aim.jpg`. Flight practice, roster, settings and release follow.
+
+## Flight Field
+
+Run `node scripts/practice-check.mjs` with and without `--phone` to verify the handoffs, power dive, summit circuit and rescue drill. The landing key is `L` on keyboards and L3 on gamepads. Hold the brake inside 140 m. The roster and settings are next.

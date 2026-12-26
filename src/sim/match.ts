@@ -103,7 +103,7 @@ export class Match {
   private regroup = false;
 
   constructor(readonly f: Flight, readonly land: Ground, readonly seed: number, readonly chime: Chime = () => {},
-    readonly story = false, readonly drill = false) {
+    readonly story = false, readonly drill = false, readonly practice = false) {
     const rand = random(seed);
     this.hiding = (seed >>> 0) % 3;
     this.tactic = Math.floor(rand() * 3);
@@ -115,6 +115,10 @@ export class Match {
     land.obstacles = [...towers, { ...spire }];
     Object.assign(f, { x: 126, y: 112, z: 135, yaw: 0, clearance: 200 });
     this.say(this.holderName + '   “Stay on my wing. Take the flag when they close.”', 4.8);
+    if (practice) {
+      for (const u of this.units) u.visible = u.role === 'escort';
+      this.say('Join the carrier on the same heading. Wait for the cloth to settle.', 4.8);
+    }
     if (drill) {
       for (const u of this.units) u.visible = [4, 10].includes(u.index);
       this.startRescue();
@@ -196,6 +200,7 @@ export class Match {
       const m = this.escort[receiver ?? 0];
       out.push({ point: m, name: names[m.index], color: 'gold', active: true });
     }
+    if (this.practice) return out;
     for (const [i, p] of towers.entries()) {
       if (this.signal !== -1 && i !== this.signal) continue;
       if (this.egg >= 0) continue;
@@ -317,6 +322,7 @@ export class Match {
     if (rescue && !rescue.safe && (rescue.phase !== 'approach' || command !== 'pass' && command !== 'strike')) {
       return rescue.command(command);
     }
+    if (this.practice && (command !== 'pass' || this.passes >= 2)) return;
     if (command === 'target') {
       this.focus = (this.focus + 2) % 4 - 1;
       this.focusSince = this.time;
@@ -395,7 +401,7 @@ export class Match {
         this.turn = this.time;
         this.chime('danger');
         this.say('Two red pennants just turned back. Follow their line.', 5.5, true);
-      } else this.say('No change. First Wing is still on the flag.', 2.7);
+      } else this.say('No change. First Wing is still on the flag. Try another watch.', 3.5);
     }
     if (this.lastIntel >= 0 && this.mark !== this.lastIntel && this.spotted < this.time) this.claim = 0;
   }
@@ -563,6 +569,17 @@ export class Match {
     if (this.drill || dt === 0) return;
     this.time += dt;
     if (this.notice && this.notice.until <= this.time) this.notice = null;
+    if (this.practice) {
+      this.formation(dt);
+      if (this.passes === 2 && this.time - this.changed > 1.17) {
+        this.result = { won: true, title: 'Flag relayed', event: this.lastEvent + '.',
+          detail: 'You kept the two riders in sight through both exchanges. Use those passes to break a pursuit.' };
+      } else if (this.time >= 35 && this.passes < 2) {
+        this.result = { won: false, title: 'Formation lost', event: 'The flag never completed its return pass.',
+          detail: 'Follow the carrier. Match their heading and height before each handoff.' };
+      }
+      return;
+    }
     this.scout(dt);
     this.formation(dt);
     this.pursuit(dt);

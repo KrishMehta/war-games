@@ -1,4 +1,6 @@
 import { landing } from '../scene/field';
+import { Dive } from './dive';
+import { Landing } from './landing';
 import { Battle } from './battle';
 import { Border, type Order } from './border';
 import { Match, type Chime } from './match';
@@ -7,7 +9,7 @@ import { clamp, ease, mix, PI } from './course';
 import { advance, flight, STEP, type Pilot, type Command } from './flight';
 import { Ground, translate } from './land';
 
-export type Mode = 'title' | 'lesson' | 'free' | 'match' | 'contest' | 'rescue' | 'resson' | Order;
+export type Mode = 'title' | 'lesson' | 'free' | 'formation' | 'dive' | 'match' | 'contest' | 'rescue' | 'resson' | Order;
 export type Result = { won: boolean; title: string; detail: string; event: string };
 export const summit = 2.38;
 export const mountTime = 0.38;
@@ -21,6 +23,8 @@ export class Sortie {
   goal = 0;
   practice = 0;
   result: Result | null = null;
+  landing?: Landing;
+  dive?: Dive;
   match?: Match;
   border?: Border;
   battle?: Battle;
@@ -35,8 +39,13 @@ export class Sortie {
       this.border = new Border(mode, this.f, land, chime);
     }
     if (mode === 'resson') this.battle = new Battle(this.f, land, seed, chime);
-    if (mode === 'match' || mode === 'contest' || mode === 'rescue') {
-      this.match = new Match(this.f, land, seed, chime, mode === 'match', mode === 'rescue');
+    if (mode === 'free') this.landing = new Landing(this.f, land);
+    if (mode === 'dive') {
+      this.dive = new Dive(this.f, chime);
+      this.chime('horn');
+    }
+    if (mode === 'match' || mode === 'contest' || mode === 'rescue' || mode === 'formation') {
+      this.match = new Match(this.f, land, seed, chime, mode === 'match', mode === 'rescue', mode === 'formation');
     }
     if (mode === 'lesson') {
       this.f = flight(0, landing, PI);
@@ -82,6 +91,10 @@ export class Sortie {
   }
 
   command(command: Command) {
+    if (command === 'land' && this.landing) {
+      this.landing.toggle();
+      this.chime(this.landing.active ? 'signal' : 'click');
+    }
     this.match?.command(command);
     this.border?.command(command);
     this.battle?.command(command);
@@ -107,10 +120,19 @@ export class Sortie {
     } else if (this.launching) this.launch(STEP);
     else {
       const pilot = this.match?.pilot(input) ?? this.border?.pilot(input) ?? this.battle?.pilot(input) ?? input;
-      if (!this.border?.waiting && (!this.battle || this.battle.airborne) && (!rescue || rescue.airborne) && advance(f, pilot, this.land) === 'impact') {
+      if (this.landing?.active) {
+        const phase = this.landing.phase;
+        this.landing.tick(STEP, input);
+        if (this.landing.grounded && phase !== 'grounded') this.chime('land');
+        if (this.landing.phase === 'takeoff' && phase !== 'takeoff') this.chime('takeoff');
+      } else if (!this.border?.waiting && (!this.battle || this.battle.airborne) && (!rescue || rescue.airborne) && advance(f, pilot, this.land) === 'impact') {
         this.result = { won: false, title: 'Ground strike', event: 'The dive ran out of room.',
           detail: 'Pull up earlier. Brake before a steep turn and give the wings time to open.' };
         return;
+      }
+      if (this.dive) {
+        this.dive.tick(STEP, this.time);
+        this.result = this.dive.result;
       }
       if (this.match) {
         rescue?.tick(STEP, input);

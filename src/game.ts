@@ -1,6 +1,8 @@
 import './flight.css';
 import { Vector3 } from 'three';
 
+import { bondLabel } from './drake/bonds';
+import { presets } from './rider';
 import { Hud, clock } from './hud';
 import { type Chime } from './sim/match';
 import { Soundscape } from './audio';
@@ -93,8 +95,25 @@ class Game {
         <div class="title-main" data-title="GAMES">GAMES</div>${crestRule}</h1>
       <nav class="menu">${button('lesson', 'Begin', 'primary')}
         ${this.journal.data.checkpoint ? button('continue', 'Continue story') : ''}
-        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('free', 'Free flight')}</nav>
+        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('practice', 'Practice & riders')}</nav>
     </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>`);
+  }
+
+  private practice() {
+    const i = this.journal.data.rider;
+    this.run = new Sortie('title', this.view.land, i);
+    this.run.tick(this.input.pilot);
+    this.show('practice', `<section class="page field">
+      <small>Flight field &nbsp; · &nbsp; Practice</small><h2>${presets[i].name}</h2>${crestRule}
+      <p>${bondLabel(i)}</p>
+      <nav class="menu">
+        ${button('free', 'Free flight', 'primary')}
+        ${button('contest', 'Alternate match')}
+        ${button('formation', 'Formation passes')}
+        ${button('dive', 'Dive & recover')}
+        ${button('rescue', 'Rescue drill · Violet')}
+        ${button('home', 'Back')}
+      </nav></section>`);
   }
 
   private chime: Chime = (cue, at) => {
@@ -192,14 +211,14 @@ class Game {
       this.journal.save();
     }
     const resume = mode === 'match' && retry ? data.rescue : undefined;
-    const run = new Sortie(mode, this.view.land, ['free', 'contest'].includes(mode) ? data.rider : 0,
+    const run = new Sortie(mode, this.view.land, ['free', 'contest', 'formation', 'dive'].includes(mode) ? data.rider : 0,
       resume?.seed ?? this.attempt, this.chime);
     if (resume) run.match?.restore(resume);
     this.checkpointed = !!resume;
     this.show('loading', '<section class="page"><small>Fourth Wing</small><h2>Forming up</h2>' + crestRule + '</section>');
     const request = this.pending;
     try {
-      const squad = run.match?.units ?? run.border?.riders ?? run.battle?.riders ?? [];
+      const squad = run.match?.units.filter(m => m.visible || run.match?.story) ?? run.border?.riders ?? run.battle?.riders ?? [];
       await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(squad.map(m => m.index))]);
       if (request !== this.pending) return;
       this.run = run;
@@ -219,16 +238,20 @@ class Game {
     this.hud.mount(this.run);
   }
 
+  private get training() {
+    return ['free', 'contest', 'formation', 'dive', 'rescue'].includes(this.run.mode);
+  }
+
   private pause() {
     this.show('pause', `<section class="page"><small>Fourth Wing</small><h2>Paused</h2>${crestRule}
-      <nav class="menu">${button('resume', 'Resume')}${button('retry', 'Retry checkpoint')}${button('home', 'Main menu')}</nav></section>`);
+      <nav class="menu">${button('resume', 'Resume')}${button('retry', 'Retry checkpoint')}${this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private results() {
     const r = this.run.result!;
     const s = this.run.match;
     this.sound.play(r.won ? 'victory' : 'loss');
-    if (s && r.won && !s.drill) {
+    if (s && r.won && !s.drill && !s.practice) {
       const data = this.journal.data;
       if (s.story) {
         data.victory = true;
@@ -248,14 +271,15 @@ class Game {
     const fight = this.run.battle;
     const recap = fight ? `<div class="recap"><span><small>Evacuated</small>${fight.saved} / 3</span>
       <span><small>Drawn off</small>${fight.drawn}</span><span><small>Venin left</small>${fight.alive}</span></div>` :
-      s && !s.drill ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
+      s && !s.drill && !s.practice ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
       <span><small>Handoffs</small>${s.passes}</span><span><small>Intercepts</small>${s.counters}</span></div>` : '';
     this.show('debrief', `<section class="page"><small>Flight report</small><h2>${r.title}</h2>${crestRule}
       <p>${r.event}</p><p>${r.detail}</p>${recap}<nav class="menu">
       ${s?.story && r.won ? button('alarm', 'Final deployment', 'primary') : ''}
       ${route ? button('choice', 'Replay decision') : ''}
       ${s?.story && r.won ? '' : button('retry', 'Retry checkpoint')}
-      ${s && !s.drill ? button(s.story ? 'launch' : 'contest', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
+      ${this.training ? button('practice', 'Practice') : ''}
+      ${s && !s.drill && !s.practice ? button(s.story ? 'launch' : 'contest', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private choose(act: string) {
@@ -281,7 +305,8 @@ class Game {
         if (point === 'choice' || point === 'eltuval' || point === 'resson') return this.start(point, true);
         return this.start(point === 'lesson' ? 'lesson' : 'match', true);
       }
-      case 'contest': case 'rescue': return this.start(act);
+      case 'practice': return this.practice();
+      case 'contest': case 'rescue': case 'formation': case 'dive': return this.start(act);
       case 'lesson': case 'free': return this.start(act);
       case 'fullscreen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
       case 'pause': return this.pause();
@@ -326,7 +351,7 @@ class Game {
     this.input.poll(dt);
     const playing = this.screen === 'flight';
     const alarm = this.screen === 'alarm';
-    if (playing || this.screen === 'title' || this.screen === 'choice' || alarm) {
+    if (playing || this.screen === 'practice' || this.screen === 'title' || this.screen === 'choice' || alarm) {
       this.debt += dt;
       while (this.debt >= STEP && !this.run.result) {
         this.debt -= STEP;
@@ -355,7 +380,7 @@ class Game {
     this.sound.update(dt, { mood: this.screen === 'title' ? 'title' :
       this.run.result ? this.run.result.won && !this.run.battle ? 'victory' : 'grief' : this.run.match || this.run.battle ? 'battle' :
       this.run.border || alarm ? 'night' : 'flight', paused: this.screen === 'pause',
-      stopped: playing && (!!this.run.match?.rescue?.stopped || !!this.run.battle?.stopped), speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
+      stopped: playing && (!!this.run.match?.rescue?.stopped || !!this.run.battle?.stopped), speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: !f.grounded && (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
     requestAnimationFrame(this.frame);
   };
 }

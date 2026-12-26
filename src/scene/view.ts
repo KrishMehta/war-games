@@ -21,6 +21,7 @@ import { Grade } from './grade';
 import { mountain } from './mountains';
 import { Resson } from './resson';
 import { Rigging } from './rigging';
+import { touchdown } from './touchdown';
 import { Streams } from './streams';
 import { type Stage, createStage, rendererFor } from './stage';
 
@@ -161,7 +162,8 @@ export class View {
     stage.darken(darkness);
     flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
-      battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : undefined);
+      battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance);
+    if (run.landing?.active) touchdown(lens, flock.hero, run.landing, clock, reduced);
     if (f.index === 0 && (!battle || battle.alive === 2)) {
       if (title) {
         const a = translate(f, 0.78, 15 + 4 * Math.sin(t * 0.28), -3 + 2 * Math.cos(t * 0.35), 5.05 + 1.17 * Math.sin(t));
@@ -173,7 +175,7 @@ export class View {
         bird.pose(dt, run.companion, t, t * 6.58 - 2.23, 0.91, {
           fly: ease((t - 4) / 1.1), mount: 1, impact: 0.38 * ease((t - 3.7) / 0.64) * (1 - ease((t - 4.3) / 0.43))
         });
-      } else flock.wingman(-1, worldDt, run.companion, clock, camera);
+      } else flock.wingman(-1, worldDt, run.landing?.companion(run.companion, clock) ?? run.companion, clock, camera);
     }
     if (title) {
       for (const [i, index] of [8, 1, 10].entries()) {
@@ -236,7 +238,7 @@ export class View {
     stage.course.root.visible = this.rig.visible = nearWall;
     if (nearWall) this.rigging.update(clock, camera, f);
     stage.update(worldDt, clock, camera, f, 1.3 + 0.45 * Math.sin(clock * 0.65));
-    this.air.draw(clock, camera, this.quality, start ? t - downstroke : -1, this.land.frontier);
+    this.air.draw(clock, camera, this.quality, start ? t - downstroke : run.landing?.dust ?? -1, this.land.frontier);
     this.grade.render(stage.scene, camera, this.quality, 0, darkness);
   }
 }
