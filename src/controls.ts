@@ -13,6 +13,13 @@ const padActions: Record<number, Action> = {
 };
 const dead = (n: number) => Math.sign(n) * Math.max(0, (Math.abs(n) - 0.14) / 0.86);
 
+// Sensitivity sets the slope at the centre. All devices must retain the
+// full control surface travel for the steep dive under a falling rider.
+export function response(axis: number, sensitivity: number) {
+  const x = clamp(axis, -1, 1);
+  return x * (sensitivity + (1 - sensitivity) * Math.abs(x));
+}
+
 export class Controls {
   pilot: Pilot = { ...idle };
   private down = new Set<string>();
@@ -155,8 +162,8 @@ export class Controls {
     const factor = this.settings.sensitivity;
     const turn = +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft');
     const lift = +key('KeyS', 'ArrowDown') - +key('KeyW', 'ArrowUp');
-    this.pilot.turn = clamp(turn + (x + this.stick.dx + this.steer.dx) * factor, -1, 1);
-    this.pilot.lift = clamp(lift + (y + this.stick.dy + this.steer.dy) * factor, -1, 1) * (this.settings.invert ? -1 : 1);
+    this.pilot.turn = clamp(turn + response(x + this.stick.dx + this.steer.dx, factor), -1, 1);
+    this.pilot.lift = clamp(lift + response(y + this.stick.dy + this.steer.dy, factor), -1, 1) * (this.settings.invert ? -1 : 1);
     this.pilot.dash = key('ShiftLeft', 'ShiftRight') || held('dash') || buttons.has(7);
     this.pilot.brake = key('ControlLeft', 'ControlRight', 'KeyB') || held('brake') || buttons.has(6);
     this.pilot.follow = key('KeyG') || held('follow') || buttons.has(13);

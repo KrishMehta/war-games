@@ -126,3 +126,25 @@ test('the catch, charge, collapse, pickup and return are distinct, with independ
     assert.equal(s.land.top(spire.x, spire.z), spire.y);
   }
 });
+
+test('late and exposed attacks cannot trap Retry or Continue in a losing endgame', () => {
+  const point = story().match!.checkpoint();
+  let store = '';
+  const disk = () => ({ getItem: () => store, setItem: (_: string, raw: string) => { store = raw; } });
+  const journal = new Journal(disk);
+  journal.restartMatch();
+  for (const unsafe of [{ ...point, time: 178.94 }, { ...point, danger: 0.901 }]) {
+    journal.saveRescue(unsafe);
+    assert.equal(new Journal(disk).data.checkpoint, 'match');
+    store = JSON.stringify({ checkpoint: 'rescue', rescue: unsafe });
+    assert.equal(new Journal(disk).data.checkpoint, 'match');
+  }
+  journal.saveRescue(point);
+  journal.data.seed = 90311;
+  journal.save();
+  const read = new Journal(disk);
+  assert.equal(read.data.storySeed, point.seed);
+  read.restartMatch();
+  assert.equal(new Journal(disk).data.rescue, undefined);
+  assert.equal(new Journal(disk).data.storySeed, point.seed);
+});

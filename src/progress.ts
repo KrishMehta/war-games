@@ -18,6 +18,7 @@ export type Save = {
   checkpoint: string;
   rescue?: Memory;
   seed: number;
+  storySeed?: number;
   best: number;
 };
 
@@ -41,6 +42,7 @@ export class Journal {
       const s = this.data;
       if (Number.isInteger(source.rider) && presets[source.rider]) s.rider = source.rider;
       for (const key of ['lesson', 'victory', 'arrived'] as const) s[key] = source[key] === true;
+      if (Number.isInteger(source.storySeed)) s.storySeed = source.storySeed >>> 0;
       if (Number.isInteger(source.seed)) s.seed = source.seed >>> 0;
       if (Number.isFinite(source.best) && source.best > 0) s.best = source.best;
       if (Array.isArray(source.endings)) s.endings = ['resson', 'eltuval'].filter(x => source.endings.includes(x));
@@ -49,10 +51,11 @@ export class Journal {
       }
       const m = source.rescue;
       if (source.checkpoint === 'rescue' && m && Number.isInteger(m.seed) && Number.isFinite(m.time) && m.time >= 0 &&
-          m.time < 180 && Number.isInteger(m.holder) && m.holder >= -1 && m.holder < 3 &&
-          Number.isFinite(m.danger) && m.danger >= 0 && m.danger < 1 && Number.isInteger(m.passes) &&
+          m.time <= 135 && Number.isInteger(m.holder) && m.holder >= -1 && m.holder < 3 &&
+          Number.isFinite(m.danger) && m.danger >= 0 && m.danger < 0.65 && Number.isInteger(m.passes) &&
           Number.isInteger(m.counters) && Array.isArray(m.wing) && m.wing.length === 11 && m.wing.every((row: number[]) =>
             Array.isArray(row) && row.length === 7 && row.every(x => Number.isFinite(x) && Math.abs(x) < 1300))) {
+        s.storySeed = m.seed;
         s.checkpoint = 'rescue';
         s.rescue = m;
       } else if (source.checkpoint === 'rescue') s.checkpoint = 'match';
@@ -68,6 +71,20 @@ export class Journal {
     } catch {
       // Leave a corrupt save alone until the player makes a new choice.
     }
+  }
+
+  saveRescue(m: Memory) {
+    if (m.time > 135 || m.danger >= 0.65) return;
+    this.data.rescue = m;
+    this.data.checkpoint = 'rescue';
+    this.data.storySeed = m.seed;
+    this.save();
+  }
+
+  restartMatch() {
+    delete this.data.rescue;
+    this.data.checkpoint = 'match';
+    this.save();
   }
 
   save() {

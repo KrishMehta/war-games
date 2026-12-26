@@ -195,6 +195,7 @@ class Game {
       if (this.attempt % 3 === this.journal.data.seed % 3) this.attempt++;
       this.journal.data.seed = this.attempt;
       if (mode === 'match') {
+        data.storySeed = this.attempt;
         data.checkpoint = 'match';
         delete data.rescue;
       }
@@ -207,9 +208,11 @@ class Game {
     }
     if (mode === 'resson') {
       if (!retry) data.seed = (data.seed * 1664525 + 1013904223) >>> 0;
-      this.attempt = data.seed;
+      if (!retry) data.storySeed = data.seed;
+      this.attempt = data.storySeed ?? data.seed;
       this.journal.save();
     }
+    if (mode === 'match' && retry) this.attempt = data.storySeed ?? this.attempt;
     const resume = mode === 'match' && retry ? data.rescue : undefined;
     const run = new Sortie(mode, this.view.land, ['free', 'contest', 'formation', 'dive'].includes(mode) ? data.rider : 0,
       resume?.seed ?? this.attempt, this.chime);
@@ -244,13 +247,14 @@ class Game {
 
   private pause() {
     this.show('pause', `<section class="page"><small>Fourth Wing</small><h2>Paused</h2>${crestRule}
-      <nav class="menu">${button('resume', 'Resume')}${button('retry', 'Retry checkpoint')}${this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
+      <nav class="menu">${button('resume', 'Resume')}${button('retry', 'Retry checkpoint')}${this.run.match?.story && this.journal.data.rescue ? button('restart', 'Restart match') : ''}${this.training ? button('practice', 'Practice') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private results() {
     const r = this.run.result!;
     const s = this.run.match;
     this.sound.play(r.won ? 'victory' : 'loss');
+    if (s?.story && !r.won && (s.seconds <= 0 || r.title === 'Flag captured')) this.journal.restartMatch();
     if (s && r.won && !s.drill && !s.practice) {
       const data = this.journal.data;
       if (s.story) {
@@ -311,6 +315,7 @@ class Game {
       case 'fullscreen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
       case 'pause': return this.pause();
       case 'resume': return this.resume();
+      case 'restart': this.journal.restartMatch(); return this.start('match', true);
       case 'retry': return this.start(this.planned, true);
       case 'home': return this.home();
       case 'skip': this.journal.data.lesson = true; this.journal.save(); return this.brief();
@@ -359,9 +364,7 @@ class Game {
         const s = this.run.match;
         if (!this.checkpointed && s?.story && s.rescue?.phase === 'attack') {
           this.checkpointed = true;
-          this.journal.data.rescue = s.checkpoint();
-          this.journal.data.checkpoint = 'rescue';
-          this.journal.save();
+          this.journal.saveRescue(s.checkpoint());
         }
       }
       this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced, alarm);
