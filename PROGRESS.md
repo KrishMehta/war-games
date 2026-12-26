@@ -7,6 +7,7 @@ Work on `main` with Node.js 24. The project builds independently. Use `npm ci`, 
 - The read-only reference was The Gauntlet `56a6a2d`. Completed the climb in Chrome, studied the summit, input and roster, and retained the supplied models, dragon anatomy, bonds and notices.
 - Completed the summit lesson, mounted flight and landing, simultaneous flag and egg match, rescue, first lightning strike, Athebyne deployment, both endings and decision replay. See [DESIGN.md](DESIGN.md).
 - Added the eleven-pair gallery, practice and drills, settings, [sound mix](SOUND.md), interrupted download recovery, projected shadows, touch layout checks and opening scene warm-up.
+- Added in-flight guidance and 21 replayable lessons in `src/tutorial/`. The instructor checks live objectives and records learned skills in `war-games.v1`. Checkpoint recovery carries the lure through to a later interception.
 
 ## Browser Checks
 
@@ -14,6 +15,7 @@ Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome 
 
 | Script | Coverage |
 | --- | --- |
+| `tutorial-check` | Follow the visible prompts through both endings. Use `--all` for all replays, `--chain` to advance directly between lessons or `--resume` to test skips, settings and a saved rescue. Combine with `--pad`, `--phone` or `--inverted` |
 | `flight-check` | Summit, climb, dive, pause and surge |
 | `match-check` | Exchange, interception, all three hiding places, capture and retry |
 | `rescue-check` | Failed rescue, saved retry, dive, catch, charge, collapse and egg return |

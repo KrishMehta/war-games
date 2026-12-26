@@ -127,6 +127,9 @@ export class Controls {
   }
 
   clear() {
+    // A dive or climb can end with the stick fully deflected. Wait for
+    // neutral before treating it as input for the next menu.
+    if (this.playing) this.nextMove = Infinity;
     this.down.clear();
     this.pressed.clear();
     this.centerStick();

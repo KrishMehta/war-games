@@ -8,7 +8,8 @@ import { untilFlying } from './match-check.mjs';
 const phone = process.argv.includes('--phone');
 const controller = process.argv.includes('--pad');
 const single = process.argv.find(arg => arg.startsWith('--lesson='))?.slice(9);
-const all = process.argv.includes('--all');
+const chain = process.argv.includes('--chain');
+const all = process.argv.includes('--all') || chain;
 const resume = process.argv.includes('--resume');
 const width = Number(process.env.WIDTH) || undefined, height = Number(process.env.HEIGHT) || undefined;
 const out = '.work/tutorial/' + (width || (phone ? 'touch' : controller ? 'controller' : 'desktop'));
@@ -156,7 +157,15 @@ async function followLesson(name, required = []) {
     if (name === 'story') assert.match(report, /prevails/i);
     else if (name === 'resson') assert.match(report, /cost of resson/i);
     else if (name === 'eltuval') assert.match(report, /orders fulfilled/i);
-    else assert.match(report, /tutorial\s+·\s+complete/i);
+    else {
+      assert.match(report, /tutorial\s+·\s+complete/i);
+      const clipped = await page.locator('.lesson-result button').evaluateAll(nodes => nodes.filter(node => {
+        const b = node.getBoundingClientRect();
+        return b.left < 0 || b.right > innerWidth || b.bottom > innerHeight || b.top < 0 ||
+          document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('button') !== node;
+      }).map(node => node.innerText));
+      assert.deepEqual(clipped, [], name + ' lesson result ' + clipped.join(' '));
+    }
   }
 }
 
@@ -272,9 +281,12 @@ async function menu() {
   assert.equal(story.checkpoint, 'match');
   await click('tutorials');
   await shot('catalogue');
-  const ids = single ? [single] : [...Object.keys(courseSteps), ...Array.from({ length: 11 }, (_, i) => 'bond-' + i)];
+  const flightIds = await page.locator('.lessons [data-act^="learn-"]').evaluateAll(nodes =>
+    nodes.map(button => button.dataset.act.slice(6)));
+  assert.deepEqual(flightIds.toSorted(), Object.keys(courseSteps).toSorted());
+  const ids = single ? [single] : [...flightIds, ...Array.from({ length: 11 }, (_, i) => 'bond-' + i)];
   const expected = new Set(before);
-  for (const id of ids) {
+  for (const [index, id] of ids.entries()) {
     if (id.startsWith('bond-') && await game.action('choose-power').count()) {
       await click('choose-power');
       await shot('powers');
@@ -285,6 +297,11 @@ async function menu() {
     assert.deepEqual(data, story, 'Practice overwrote the story in ' + id);
     expected.add(id);
     assert.deepEqual(new Set(learned), expected, id);
+    const next = ids[index + 1];
+    if (chain && next && next !== 'bond-0') {
+      assert.equal(await page.locator('.lesson-result .active').getAttribute('data-act'), 'learn-' + next);
+      continue;
+    }
     await click('all-lessons');
     assert.match(await game.action('learn-' + id).getAttribute('aria-label'), /Completed/);
   }

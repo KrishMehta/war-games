@@ -15,6 +15,14 @@ Open the local URL printed by Vite. Use **Begin** for the summit lesson, **First
 
 The [flight guide](DESIGN.md) explains the two objectives, story choices and invented rules. It contains spoilers through chapter 37.
 
+## Tutorials
+
+Choose **Begin** to learn in the story. The game pauses at each new action and shows the control for your current device. Hold or press it to continue. On touch, use the highlighted stick or button. If you need to read a prompt again, release the held control.
+
+Choose **Tutorials** to practice ten scenarios or open **Rider powers** for a lesson with each rider. A check mark records completed lessons. **Next** goes straight to the next unlearned skill. Replays leave the story checkpoint, route, rider selection and best time intact.
+
+Use **Skip tip** for one instruction. Pause to hide the guide or bring it back for the current flight. **Settings** → **In-flight tutorials** changes the default. You can still start lessons from **Tutorials** when that setting is off.
+
 ## Controls
 
 | Action | Keyboard and mouse | Standard controller |
@@ -30,7 +38,8 @@ The [flight guide](DESIGN.md) explains the two objectives, story choices and inv
 | Use bond, stop time or call lightning | `T` | RB |
 | Land or take off in free flight | `L` | L3 |
 | Pause / retry | `Esc` or `P` / `R` | Start / Select |
-| Confirm or skip the lesson | `Enter` | A |
+| Skip one tip | `H` | D-pad right |
+| Confirm or skip the summit lesson | `Enter` | A |
 
 The arrow keys and left mouse drag also steer. To land, follow the approach and hold the brake inside 140 m. Use **Settings** for sensitivity, invert Y, reduced motion, graphics quality and separate master, music, effects and wind levels.
 
@@ -52,6 +61,8 @@ Use a local Chrome installation for a real-time start, handoff, audio, pause and
 
 ```bash
 node scripts/smoke.mjs
+node scripts/tutorial-check.mjs
+node scripts/tutorial-check.mjs --phone --chain
 node scripts/rescue-check.mjs --phone
 node scripts/measure.mjs
 ```

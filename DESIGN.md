@@ -2,6 +2,14 @@
 
 This guide contains spoilers for *Fourth Wing* through chapter 37. The summit lesson connects the end of The Gauntlet to the first exercise. The earlier Squad Battle is a separate event and is absent here. All flight calls, briefings and debriefs are original to the game.
 
+## Learning in Flight
+
+The instructor reads the same flight state as the HUD. A new action holds the simulation until you use the shown control. The camera and controls remain live. Releasing a required hold pauses the clock again. A message about an event you can watch, such as a landing flare, lets the scene continue.
+
+The instructor waits for a valid handoff, sightline or attack. During a feint it gives the two guards time to bank before asking you to signal. Time for reading is separate from Andarna’s time stop. You still have to dive, catch, charge and strike. You can skip a hint, pause to disable guidance or request it again.
+
+Replays use a fixed setup. The tower lesson starts with a decoy. Rhiannon starts beyond ordinary handoff range. The full rescue lesson continues through the first lightning strike, while the short rescue drill ends at the catch. Only the story connects that event to the approach and return to the flag. Completing a tutorial records the skill without advancing your story.
+
 ## Fourth Wing vs First Wing
 
 The two objectives, discovery from the air, attack on Liam, rescue and first lightning strike follow chapters 28 and 29. See the [first exercise summary](https://www.supersummary.com/fourth-wing/chapters-25-32-summary/) and the [chapter guide](https://readingseconds.com/fourth-wing-chapter-summary/).

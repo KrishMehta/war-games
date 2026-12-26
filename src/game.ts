@@ -12,7 +12,7 @@ import { Controls, type Action } from './controls';
 import { bladeArt, crestRule, icon, wingArrow } from './glyphs';
 import { options, commands, credits, readout, type Switch, type Slider } from './options';
 import { Journal } from './progress';
-import { catalogue } from './tutorial/catalogue';
+import { catalogue, nextLesson } from './tutorial/catalogue';
 import { Coach } from './tutorial/coach';
 import { courseIds, courseMode, courseRider, type Course } from './tutorial/courses';
 import { View } from './scene/view';
@@ -398,10 +398,13 @@ class Game {
     const s = this.run.match;
     this.sound.play(r.won ? 'victory' : 'loss');
     if (this.course) {
-      this.show('debrief', `<section class="page"><small>Tutorial &nbsp; · &nbsp; ${r.won ? 'Complete' : 'Try again'}</small>
+      const next = r.won && nextLesson(this.course, this.journal.data.learned);
+      this.show('debrief', `<section class="page lesson-result"><small>Tutorial &nbsp; · &nbsp; ${r.won ? 'Complete' : 'Try again'}</small>
         <h2>${r.title}</h2>${crestRule}<p>${r.event}</p><p>${r.detail}</p>
-        <nav class="menu">${r.won ? button('all-lessons', 'All tutorials', 'primary') : ''}
-          ${button('retry', 'Replay lesson')}${r.won ? '' : button('all-lessons', 'All tutorials')}
+        <nav class="menu">
+          ${next ? button('learn-' + next.id, 'Next · ' + next.name, 'primary') : ''}
+          ${r.won ? button('all-lessons', 'All tutorials', next ? '' : 'primary') : ''}
+          ${button('retry', 'Replay lesson', r.won ? '' : 'primary')}${r.won ? '' : button('all-lessons', 'All tutorials')}
           ${button('home', 'Main menu')}</nav></section>`);
       return;
     }
