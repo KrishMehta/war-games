@@ -6,7 +6,8 @@ import { paints, type Art } from '../drake/loft';
 import { animate, soar } from '../drake/pose';
 import { createRider, type Rider } from '../rider';
 import { saddle } from '../saddle';
-import { clamp, ease, type Point, PI } from '../sim/course';
+import { courser, redGuard } from './pennants';
+import { ease, type Point, PI } from '../sim/course';
 import type { Flight } from '../sim/flight';
 
 export type Bird = Point & { yaw: number; pitch: number; roll: number };
@@ -115,6 +116,14 @@ export class Flock {
   prepare(indices: number[]) {
     return Promise.all(indices.map(i => {
       if (this.other.has(i)) return;
+      if (i >= 11) {
+        const m = new Mount(this.far, courser(i), false);
+        redGuard(m, i);
+        this.other.set(i, m);
+        m.root.visible = false;
+        this.root.add(m.root);
+        return;
+      }
       if (!this.pending.has(i)) {
         const task = createRider(i, true).then(rider => {
           const m = new Mount(this.far, bondFor(i)[0], false, rider, i);
@@ -134,6 +143,10 @@ export class Flock {
     this.hero.place(f);
     this.hero.pose(dt, f, t, f.beat, f.power, pose);
     this.companion.root.visible = false;
+  }
+
+  mount(index: number) {
+    return this.other.get(index);
   }
 
   wingman(index: number, dt: number, p: Bird, t: number, cam: T.Camera) {

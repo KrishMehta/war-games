@@ -1,10 +1,12 @@
+import type { Cue } from '../audio';
 import { landing } from '../scene/field';
+import { Match, type Chime } from './match';
 import { bondFor } from '../drake/bonds';
 import { clamp, ease, mix, PI } from './course';
-import { advance, flight, STEP, type Pilot } from './flight';
+import { advance, flight, STEP, type Pilot, type Command } from './flight';
 import { Ground, translate } from './land';
 
-export type Mode = 'title' | 'lesson' | 'free';
+export type Mode = 'title' | 'lesson' | 'free' | 'match';
 export type Result = { won: boolean; title: string; detail: string; event: string };
 export const summit = 2.38;
 export const mountTime = 0.38;
@@ -18,11 +20,13 @@ export class Sortie {
   goal = 0;
   practice = 0;
   result: Result | null = null;
+  match?: Match;
   companion = { ...this.f };
 
-  constructor(readonly mode: Mode, readonly land: Ground, index = 0) {
+  constructor(readonly mode: Mode, readonly land: Ground, index = 0, readonly seed = 1, readonly chime: Chime = () => {}) {
     this.f = flight(mode === 'lesson' ? 0 : index);
     land.obstacles = [];
+    if (mode === 'match') this.match = new Match(this.f, land, seed, chime);
     if (mode === 'lesson') {
       this.f = flight(0, landing, PI);
       this.f.y += 3.38 * bondFor(0)[0].scale;
@@ -66,6 +70,10 @@ export class Sortie {
     f.clearance = f.y - this.land.top(f.x, f.z);
   }
 
+  command(command: Command) {
+    this.match?.command(command);
+  }
+
   tick(input: Pilot) {
     if (this.result) return;
     this.time += STEP;
@@ -83,10 +91,14 @@ export class Sortie {
       f.power = 0.13 + 0.48 * ease(Math.cos(0.55 * t));
     } else if (this.launching) this.launch(STEP);
     else {
-      if (advance(f, input, this.land) === 'impact') {
+      if (advance(f, this.match?.pilot(input) ?? input, this.land) === 'impact') {
         this.result = { won: false, title: 'Ground strike', event: 'The dive ran out of room.',
           detail: 'Pull up earlier. Brake before a steep turn and give the wings time to open.' };
         return;
+      }
+      if (this.match) {
+        this.match.tick(STEP);
+        this.result = this.match.result;
       }
       if (this.mode === 'lesson') {
         const task = [Math.abs(f.roll) > 0.36, f.pitch < -0.28, f.pitch > 0.23, input.dash][this.goal];

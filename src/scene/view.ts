@@ -5,6 +5,9 @@ import { ease, PI } from '../sim/course';
 import { summit, downstroke, type Sortie } from '../sim/play';
 import { translate } from '../sim/land';
 import { Air } from './air';
+import { spire } from '../sim/match';
+import { Keeps, crystalEgg } from './keeps';
+import { Signals } from './pennants';
 import { Chase } from './chase';
 import { Flock } from './flock';
 import { Grade } from './grade';
@@ -16,6 +19,9 @@ export class View {
   readonly lens = new Chase();
   readonly grade: Grade;
   readonly air: Air;
+  readonly signals: Signals;
+  private keeps?: Keeps;
+  private egg = crystalEgg();
   private rigging: Rigging;
   private rig = new T.Group();
   readonly land;
@@ -40,10 +46,12 @@ export class View {
     private quality: number, setting: string) {
     this.policy = setting;
     this.grade = new Grade(renderer);
+    this.signals = new Signals(stage.scene);
     this.air = new Air(stage.scene, stage.world.flow, stage.course.braziers);
     this.rigging = new Rigging(this.rig, stage.kit);
     stage.scene.add(this.rig);
     this.land = mountain(stage);
+    stage.scene.add(this.egg);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -134,6 +142,32 @@ export class View {
         const p = translate(f, 0.78, 147 + i * 19, x - 29 * i, 10 + 4.3 * i + Math.cos(t * 0.72 + i) * 1.8);
         flock.wingman(index, dt, { ...p, yaw: PI * 0.72, pitch: 0.04, roll: -0.12 }, t, camera);
       }
+    }
+    this.egg.visible = !!run.match?.eggCarrier;
+    if (this.keeps) this.keeps.root.visible = !!run.match;
+    if (run.match) {
+      this.keeps ??= new Keeps(stage, this.land, spire);
+      this.keeps.update(clock, camera, -1, 0, this.air);
+      for (const u of run.match.units) {
+        if (u.visible) flock.wingman(u.index, dt, u, run.match.time, camera);
+      }
+      const courier = run.match.eggCarrier;
+      if (courier) {
+        const seat = flock.mount(courier.index)!.tack!.seat;
+        if (this.egg.parent !== seat) seat.add(this.egg);
+        this.egg.position.set(-0.76, 0.25, -0.29);
+        this.egg.rotation.set(-0.29, clock * 0.16, 0.34);
+      }
+    }
+    this.signals.update(flock, run.match);
+    if (run.result && run.match && (run.match.eggCarrier || run.result.title === 'Flag captured')) {
+      const victory = run.result.won;
+      const subject = victory ? run.match.eggCarrier! : run.match.carrier;
+      const mount = subject === f ? flock.hero : flock.mount(subject.index)!;
+      const seat = mount.tack!.seat;
+      const centre = seat.localToWorld(new T.Vector3(victory ? -0.44 : 0.61, victory ? 0.35 : 1.21, 0));
+      const eye = seat.localToWorld(new T.Vector3(victory ? -3.67 : 7.1, victory ? 3.47 : 6.4, victory ? 1.75 : 3.3));
+      lens.frame(centre, eye, 0.485);
     }
     const nearWall = Math.hypot(f.x, f.z + 28) < 365 && !this.land.frontier;
     stage.course.root.visible = this.rig.visible = nearWall;

@@ -76,7 +76,7 @@ export class Chase {
     direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     target.copy(f).addScaledVector(direction, lead);
     target.y += 6.46;
-    const length = (31.9 + 1.9 * speed) * size;
+    const length = (35.9 + 2.6 * speed) * size;
     eye.copy(target).addScaledVector(direction, -length);
     const origin = ray.copy(f);
     origin.y += 2.3;
@@ -111,6 +111,10 @@ export class Chase {
       target.copy(f);
     }
     this.set(eye, target, 53);
+  }
+
+  frame(centre: T.Vector3, from: T.Vector3, shift: number) {
+    this.set(from, centre, 41, 0, shift);
   }
 
   orbit(p: Point, angle: number, pitch: number, distance: number, shift: number, fov = 43) {

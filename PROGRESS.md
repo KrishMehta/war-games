@@ -9,3 +9,9 @@ Work in this repository on `main` with Node.js 24. Use `npm ci`, `npm test` and 
 ## Mounted Flight
 
 The supplied summit now leads into the mount and a free bank over the original course. The chase camera, 120 Hz controls, altitude, terrain and storage tests work offline. The title and lesson use a dedicated sound mix. Check the built flight with `node scripts/flight-check.mjs`.
+
+## Flag and Egg
+
+The two squads now fly independently. The red pennants, relay calls and interception controls work from the opening formation through the return of the egg. Run `node scripts/match-check.mjs` after building to play a win, a loss and two retries in Chrome. The story rescue comes next.
+
+The original score and flight effects are documented in [SOUND.md](SOUND.md). The mixer starts on a user gesture and defers the sound files until needed.

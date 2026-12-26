@@ -1,3 +1,8 @@
+import './flight.css';
+import { Vector3 } from 'three';
+
+import { Hud, clock } from './hud';
+import { type Chime } from './sim/match';
 import { Soundscape } from './audio';
 import { Controls, type Action } from './controls';
 import { bladeArt, crestRule, icon, wingArrow } from './glyphs';
@@ -21,7 +26,10 @@ class Game {
   private screen = '';
   private debt = 0;
   private lastTime = 0;
-  private label = '';
+  private hud: Hud;
+  private attempt = 0;
+  private planned: Mode = 'lesson';
+  private pending = 0;
   private selected = 0;
 
   constructor(private view: View, private journal: Journal) {
@@ -31,6 +39,7 @@ class Game {
     document.addEventListener('pointerdown', unlock, true);
     document.addEventListener('keydown', unlock, true);
     this.input = new Controls(journal.data.settings, a => this.action(a));
+    this.hud = new Hud(this.input);
     window.addEventListener('blur', () => { if (this.screen === 'flight') this.pause(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.screen === 'flight') this.pause();
@@ -67,7 +76,7 @@ class Game {
     this.input.viewing = false;
     this.debt = 0;
     this.lastTime = 0;
-    this.label = '';
+    this.pending++;
     menu.hidden = flying;
     menu.innerHTML = content;
     hud.hidden = !flying;
@@ -81,26 +90,64 @@ class Game {
     this.show('title', `<section class="lobby">
       <h1 aria-label="War Games"><div class="title-over">${bladeArt}<span>War</span>${bladeArt}</div>
         <div class="title-main" data-title="GAMES">GAMES</div>${crestRule}</h1>
-      <nav class="menu">${button('lesson', 'Begin', 'primary')}${button('free', 'Free flight')}</nav>
+      <nav class="menu">${button('lesson', 'Begin', 'primary')}
+        ${button('brief', 'First exercise')}${button('free', 'Free flight')}</nav>
     </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>`);
   }
 
-  private start(mode: Mode) {
-    this.run = new Sortie(mode, this.view.land);
-    this.view.recenter();
-    this.resume();
+  private chime: Chime = (cue, at) => {
+    if (!at) return this.sound.play(cue);
+    const p = new Vector3().copy(at).applyMatrix4(this.view.lens.camera.matrixWorldInverse);
+    this.sound.play(cue, p.x / (Math.hypot(p.x, p.z) || 1), p.length());
+  };
+
+  private brief() {
+    const phone = this.input.device === 'touch', pad = this.input.device === 'pad';
+    const [pass, call, attack, focus, follow] = phone ? ['Pass','Signal','Intercept','Focus','Follow'] :
+      pad ? ['X','Y','A','LB','D-pad down'] : ['E','Q','Space','F','G'];
+    this.show('brief', `<section class="page orders">
+      <small>War Games &nbsp; · &nbsp; Exercise I</small><h2>Fourth vs First</h2>${crestRule}
+      <p>Keep our flag in the air while the strike squad steals First Wing’s crystal egg.</p>
+      <div class="orders-text">
+        <p><strong>Protect the flag.</strong> Match the carrier’s course within 59 m. Take or pass with <kbd>${pass}</kbd>. <kbd>${attack}</kbd> breaks a close attack or draws pursuers away.</p>
+        <p><strong>Find the egg.</strong> Feint at the three red watches. Two defenders will turn for the right one. Face it within 395 m and use <kbd>${call}</kbd>.</p>
+        <p><kbd>${focus}</kbd> cycles the carrier and towers. Hold <kbd>${follow}</kbd> to steer toward your selection.</p>
+      </div>
+      <p class="risk">Lose if the red bar fills, you crash, or three minutes expire.</p>
+      <nav class="menu">${button('launch', 'Take flight', 'primary')}${button('home', 'Back')}</nav>
+    </section>`);
+    this.sound.play('horn', -0.32, 80);
+  }
+
+  private async start(mode: Mode, retry = false) {
+    this.planned = mode;
+    if (mode === 'match' && !retry) {
+      this.attempt = (this.journal.data.seed * 1664525 + 1013904223) >>> 0;
+      if (this.attempt % 3 === this.journal.data.seed % 3) this.attempt++;
+      this.journal.data.seed = this.attempt;
+      this.journal.data.checkpoint = 'match';
+      this.journal.save();
+    }
+    const run = new Sortie(mode, this.view.land, 0, this.attempt, this.chime);
+    this.show('loading', '<section class="page"><small>Fourth Wing</small><h2>Forming up</h2>' + crestRule + '</section>');
+    const request = this.pending;
+    try {
+      await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(run.match?.units.map(m => m.index) ?? [])]);
+      if (request !== this.pending) return;
+      this.run = run;
+      this.view.recenter();
+      this.resume();
+    } catch (e) {
+      console.warn(e);
+      if (request === this.pending) this.show('failed', `<section class="page"><h2>Flight interrupted</h2>
+        <p>Part of the squad couldn’t load. Check your connection and retry.</p><nav class="menu">
+        ${button('retry', 'Try again')}${button('home', 'Main menu')}</nav></section>`);
+    }
   }
 
   private resume() {
     this.show('flight');
-    hud.innerHTML = `<div class="top-left"><span class="diamond">IV</span><div><small id="area"></small>
-      <strong id="objective"></strong></div></div>
-      <div class="top-right">${tool('pause', 'Pause', icon('pause'))}</div>
-      <div id="advice"></div><div class="gauge"><small id="speed"></small><div><i></i></div><small id="height"></small></div>
-      <button class="skip" data-act="skip">Skip lesson ›</button>`;
-    touch.innerHTML = `<div id="stick" data-control="stick"><i id="nub"></i></div>
-      <div id="right-pad"><button data-control="brake">Brake</button><button data-control="dash">Surge</button></div>`;
-    this.updateHud();
+    this.hud.mount(this.run);
   }
 
   private pause() {
@@ -110,8 +157,19 @@ class Game {
 
   private results() {
     const r = this.run.result!;
+    const s = this.run.match;
+    this.sound.play(r.won ? 'victory' : 'loss');
+    if (s && r.won) {
+      const data = this.journal.data;
+      data.victory = true;
+      if (!data.best || data.best > s.time) data.best = s.time;
+      this.journal.save();
+    }
+    const recap = s ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
+      <span><small>Handoffs</small>${s.passes}</span><span><small>Intercepts</small>${s.counters}</span></div>` : '';
     this.show('debrief', `<section class="page"><small>Flight report</small><h2>${r.title}</h2>${crestRule}
-      <p>${r.event} ${r.detail}</p><nav class="menu">${button('retry', 'Retry checkpoint')}${button('home', 'Main menu')}</nav></section>`);
+      <p>${r.event}</p><p>${r.detail}</p>${recap}<nav class="menu">${button('retry', 'Retry checkpoint')}
+      ${s ? button('launch', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private choose(act: string) {
@@ -125,20 +183,26 @@ class Game {
         document.querySelector('[data-act="mute"]')!.innerHTML = icon(s.muted ? 'muted' : 'sound');
         return;
       }
+      case 'brief': return this.brief();
+      case 'launch': return this.start('match');
       case 'lesson': case 'free': return this.start(act);
       case 'fullscreen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
       case 'pause': return this.pause();
       case 'resume': return this.resume();
-      case 'retry': return this.start(this.run.mode);
+      case 'retry': return this.start(this.planned, true);
       case 'home': return this.home();
-      case 'skip': this.journal.data.lesson = true; this.journal.save(); return this.start('free');
+      case 'skip': this.journal.data.lesson = true; this.journal.save(); return this.brief();
     }
   }
 
   private action(a: Action) {
+    if (this.input.device === 'pad') this.sound.unlock();
     if (this.screen === 'flight') {
       if (a === 'back' || a === 'pause') return this.pause();
-      if (a === 'retry') return this.start(this.run.mode);
+      if (a === 'retry') return this.start(this.run.mode, true);
+      if (a === 'pass' || a === 'strike' || a === 'power' || a === 'target' || a === 'signal' || a === 'land') {
+        this.run.command(a);
+      }
       if (a === 'center') {
         this.input.look.x = this.input.look.y = 0;
         this.view.recenter();
@@ -146,7 +210,7 @@ class Game {
       if (a === 'accept' && this.run.mode === 'lesson') this.choose('skip');
       return;
     }
-    if (a === 'retry' && this.screen !== 'title') return this.choose('retry');
+    if (a === 'retry' && ['pause', 'debrief', 'failed'].includes(this.screen)) return this.choose('retry');
     if (a === 'back' || a === 'pause') {
       if (this.screen === 'pause') this.resume();
       else if (this.screen !== 'title') this.home();
@@ -155,33 +219,6 @@ class Game {
     const buttons = this.buttons();
     if (a === 'accept') buttons[this.selected]?.click();
     else if (a === 'next' || a === 'prev') this.focus(this.selected + buttons.length + (a === 'prev' ? -1 : 1));
-  }
-
-  private updateHud() {
-    const { f, goal, launching, mode } = this.run;
-    const lesson = mode === 'lesson';
-    const mobile = this.input.device === 'touch';
-    const pad = this.input.device === 'pad';
-    const id = [goal, launching, mode, mobile, pad, f.edge, f.warning].join(',');
-    if (this.label !== id) {
-      this.label = id;
-      hud.classList.toggle('cinematic', launching);
-      touch.hidden = !mobile || launching;
-      hud.querySelector<HTMLElement>('.skip')!.hidden = !lesson;
-      const lessonText = mobile ? ['Move the left stick sideways to bank', 'Push forward to dive', 'Pull back to climb', 'Hold Surge for a stronger downstroke'] :
-        pad ? ['Tilt the left stick to bank', 'Push forward to dive', 'Pull back to climb', 'Hold RT to surge'] :
-          ['A / D   Bank into a turn', 'W   Pitch down to dive', 'S   Pull out and climb', 'Shift   Surge'];
-      document.getElementById('area')!.textContent = lesson ? 'Flight lesson' : 'Basgiath';
-      document.getElementById('objective')!.textContent = lesson ? ['Bank', 'Dive', 'Climb', 'Surge'][goal] : 'Free flight';
-      const text = f.warning ? 'Pull up' : f.edge ? 'Turning back into the valley' :
-        lesson ? lessonText[goal] : this.run.time < 9 ? mobile ? 'Drag the sky to look around' : pad ? 'Right stick   Look around' : 'A / D  Bank    ·    W / S  Dive & climb    ·    Shift  Surge' : '';
-      const advice = document.getElementById('advice')!;
-      advice.textContent = text;
-      advice.classList.toggle('warning', f.warning);
-    }
-    document.getElementById('speed')!.textContent = Math.round(f.speed) + ' m/s';
-    document.getElementById('height')!.textContent = Math.max(0, Math.round(f.clearance)) + ' m  clear';
-    hud.querySelector<HTMLElement>('.gauge i')!.style.width = (100 * f.effort) + '%';
   }
 
   frame = (now: number) => {
@@ -197,10 +234,10 @@ class Game {
         this.debt -= STEP;
         this.run.tick(this.input.pilot);
       }
+      this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced);
       if (this.run.result) this.results();
       else if (playing && this.run.goal === 4) this.choose('skip');
-      else if (playing) this.updateHud();
-      this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced);
+      else if (playing) this.hud.paint(this.run, this.view.lens.camera, this.journal.data.settings.invert);
       this.view.adapt(elapsed);
     }
     const { f, time, launching } = this.run;
@@ -209,8 +246,9 @@ class Game {
       if (before < 2.15 && time >= summit + 2.15) this.sound.play('flag', -0.52, 4);
       if (before < 5.16 && time >= summit + 5.16) this.sound.play('takeoff');
     }
-    this.sound.update(dt, { mood: this.screen === 'title' ? 'title' : 'flight', paused: this.screen === 'pause',
-      speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: !launching || time > summit + 5.89 });
+    this.sound.update(dt, { mood: this.screen === 'title' ? 'title' :
+      this.run.result ? this.run.result.won ? 'victory' : 'grief' : this.run.match ? 'battle' : 'flight', paused: this.screen === 'pause',
+      speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
     requestAnimationFrame(this.frame);
   };
 }

@@ -1,3 +1,4 @@
+import { keepSurface } from './keep';
 import { clamp, ease, mix, type Point } from './course';
 
 export const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -89,7 +90,11 @@ export class Ground {
       y = Math.max(y, Math.max(r[k], r[k + 1], r[k - 1], r[k + size], r[k - size]) / 64);
     }
     for (const p of this.obstacles) {
-      if ((x - p.x) ** 2 + (z - p.z) ** 2 < (p.radius + extra) ** 2) y = Math.max(y, p.y);
+      const d2 = (x - p.x) ** 2 + (z - p.z) ** 2;
+      if (d2 < (p.radius + extra) ** 2) y = Math.max(y, p.y);
+      else if (!this.frontier && d2 < (p.radius + 58 + extra) ** 2) {
+        y = Math.max(y, keepSurface(p, this.base(p.x, p.z), Math.sqrt(d2) - extra));
+      }
     }
     return y;
   }

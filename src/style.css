@@ -249,3 +249,20 @@ h1 {
   #menu { background: linear-gradient(0deg,#04080ef5,#04091591); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.orders { width: min(43vw, 84dvh); font-size: clamp(16px, min(1.55vw,2.66dvh), 27px); }
+.orders-text { text-align: left; border-block: 1px solid #e7bd713f; padding: .17em 0; }
+.orders-text p, .orders p { margin: .8em auto; line-height: 1.26; }
+.orders strong { font-weight: 570; color: #ffdf9e; }
+.orders kbd { font-size: .69em; line-height: 1.12; }
+.risk { color: #f4c498; font-style: italic; }
+.orders .menu { margin-top: 1.6dvh; }
+.recap { display: flex; gap: 2.5em; justify-content: center; font: 500 1.06em var(--caps); }
+.recap small { font-size: .57em; margin-bottom: .5em; }
+@media (max-height:600px), (max-aspect-ratio: 1/1) {
+  .page { overflow-y: auto; padding: 2dvh 3vw; width: 77vw; margin: auto; scrollbar-color: #caaf7988 transparent; }
+  .orders .crest-rule { display: none; }
+  .orders p { margin: .47em auto; line-height: 1.15; max-width: 42em; }
+  .orders .menu { flex-direction: row; gap: 12vw; }
+  .orders .menu button::before { width: 18em; }
+  [data-screen="brief"] #menu { background: #060b12cf; }
+}
