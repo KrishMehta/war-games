@@ -53,7 +53,8 @@ const read = () => page.evaluate(() => {
   return {
     id: p.dataset.tip, device: p.dataset.input, name, title: p.querySelector('strong').textContent, button: button?.dataset.control,
     verb: p.querySelector('.lesson-heading span').textContent, waiting: p.dataset.waiting === 'true',
-    timer: document.querySelector('#timer')?.textContent, errors
+    timer: document.querySelector('#timer')?.textContent, goal: document.querySelector('#egg')?.textContent,
+    towers: document.querySelectorAll('#marks .pale').length, errors
   };
 });
 async function lookAround() {
@@ -105,6 +106,10 @@ async function followLesson(name, required = []) {
       if (p) {
         assert.equal(p.device, pad ? 'pad' : phone ? 'touch' : 'keys');
         assert.deepEqual(p.errors, [], name + ' ' + id + ' ' + p.errors);
+        if (name === 'defense' || name.startsWith('bond-')) {
+          assert.equal(p.goal, name === 'defense' ? 'Flag defense' : 'Rider power');
+          assert.equal(p.towers, 0);
+        }
         log.push(id);
         if (!seen.has(id)) {
           seen.add(id);
@@ -292,7 +297,7 @@ async function menu() {
       await shot('powers');
     }
     await click('learn-' + id);
-    await followLesson(id, courseSteps[id] ?? ['ability']);
+    await followLesson(id, courseSteps[id] ?? ['ability', 'activated']);
     const { learned, ...data } = await save();
     assert.deepEqual(data, story, 'Practice overwrote the story in ' + id);
     expected.add(id);

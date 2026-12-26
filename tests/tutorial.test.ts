@@ -67,7 +67,7 @@ test('all skill and power replays teach their own objective and award only that 
     const { badges, tips } = fly(s, id);
     assert.deepEqual(badges, [id]);
     assert.ok(tips.length);
-    if (id.startsWith('bond-')) assert.deepEqual(tips, ['position', 'ability']);
+    if (id.startsWith('bond-')) assert.deepEqual(tips, ['position', 'ability', 'activated']);
     if (id === 'rescue') assert.deepEqual(tips, ['stop', 'under', 'catch', 'charge', 'release']);
     if (id === 'basics') assert.deepEqual(tips, ['bank', 'dive', 'climb', 'surge', 'brake', 'look', 'center']);
   }

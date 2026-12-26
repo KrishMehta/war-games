@@ -380,7 +380,7 @@ export class Hud {
     return hint;
   }
 
-  private match(m: Match, inverted: boolean) {
+  private match(m: Match, inverted: boolean, coach: Coach) {
     const phone = this.input.device === 'touch';
     const k = keys[this.input.device];
     const focused = m.targeting;
@@ -399,9 +399,18 @@ export class Hud {
       }
     }
     if (phase) return this.incident(m.rescue!, inverted);
-    write('egg', m.egg >= 0 ? 'Egg in flight' : m.signal < 0 ? 'Find the egg' : 'Strike en route');
-    write('timer', clock(m.seconds));
-    write('course', (phone ? '' : k.target + '   ') + focused + '   ·   ' + (phone ? 'Follow' : 'Hold ' + k.follow));
+    if (coach.course === 'defense') {
+      write('egg', 'Flag defense');
+      write('timer', (Number(m.drew) + Number(m.counters > 0)) + ' / 2');
+    } else if (coach.course?.startsWith('bond-')) {
+      write('egg', 'Rider power');
+      write('timer', skills[m.f.index][0]);
+    } else {
+      write('egg', m.egg >= 0 ? 'Egg in flight' : m.signal < 0 ? 'Find the egg' : 'Strike en route');
+      write('timer', clock(m.seconds));
+    }
+    write('course', coach.current ? focused :
+      (phone ? '' : k.target + '   ') + focused + '   ·   ' + (phone ? 'Follow' : 'Hold ' + k.follow));
     read('bearings').classList.toggle('tracking', this.input.pilot.follow);
     const call = m.callout;
     write('call', call);
@@ -451,8 +460,11 @@ export class Hud {
         text = this.border(run.border);
         this.lastMarks = run.border.markers();
       } else if (run.match) {
-        text = this.match(run.match, inverted);
+        text = this.match(run.match, inverted, coach);
         this.lastMarks = run.match.markers();
+        if (coach.course === 'defense' || coach.course?.startsWith('bond-')) {
+          this.lastMarks = this.lastMarks.filter(mark => mark.color !== 'pale');
+        }
       } else if (!launching) {
         const lesson = mode === 'lesson';
         const dive = inverted ? k.lift : k.dive;

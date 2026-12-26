@@ -100,7 +100,9 @@ export class ExerciseLesson {
         if (m.time - this.finished > 2.1) this.result = { won: true, title: skills[m.f.index][0],
           event: names[m.f.index] + ' used ' + skills[m.f.index][0] + '. ' + skills[m.f.index][1],
           detail: 'Use this power in an alternate match. It takes 22 seconds to recover.' };
-        return;
+        return prompt('activated', 'none', skills[m.f.index][0] + ' active',
+          m.f.index === 1 ? 'You took the flag from beyond normal handoff range.' :
+            'Your power will be ready again in 22 seconds.', false);
       }
     }
     if (this.course === power) return bond(m);
@@ -113,7 +115,7 @@ export class ExerciseLesson {
         if (m.time - this.finished > 1.6) this.result = { won: true, title: 'Flag defended',
           event: 'You drew a hunter off the flag and broke a close attack.',
           detail: 'One command does both jobs. Fly close to intercept or call from farther out to draw pursuit.' };
-        return;
+        return prompt('defended', 'none', 'Hunter driven off', 'Watch the attacker break away from the flag.', false);
       }
     }
     // Going straight to a tower or resuming after the rescue must never
