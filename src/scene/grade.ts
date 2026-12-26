@@ -182,7 +182,7 @@ export class Grade {
     this.blur.toneMapped = false;
   }
 
-  render(scene: T.Scene, camera: T.PerspectiveCamera, q: number, portrait = 0) {
+  render(scene: T.Scene, camera: T.PerspectiveCamera, q: number, portrait = 0, night = 0) {
     const renderer = this.renderer;
     if (!this.enabled || q < 2) {
       if (this.allocated) {
@@ -228,7 +228,7 @@ export class Grade {
     g.lens.value.set(camera.near, camera.far);
     const intensity = T.MathUtils.smoothstep(camera.getWorldDirection(this.vec).dot(this.sun), 0.18, 0.84);
     this.vec.copy(camera.position).addScaledVector(this.sun, 1000).project(camera);
-    g.sunScreen.value.set(this.vec.x * 0.5 + 0.5, this.vec.y * 0.5 + 0.5, intensity);
+    g.sunScreen.value.set(this.vec.x * 0.5 + 0.5, this.vec.y * 0.5 + 0.5, intensity * (1 - night));
     g.strength.value = q >= 3 ? 1.3 : 1.06;
     this.model.material = this.grade;
     renderer.setRenderTarget(null);

@@ -21,3 +21,7 @@ The original score and flight effects are documented in [SOUND.md](SOUND.md). Th
 Story mode saves the attacking formation. Resume it from Continue story, call Andarna, dive under Liam, catch him and align a separate lightning strike. The courier must still reach the moving flag. The standalone alternate match retains the original clear-the-watch rule.
 
 The keyboard and landscape touch runs in `node scripts/rescue-check.mjs` and `node scripts/rescue-check.mjs --phone` cover a missed rescue, retry, refresh, successful dive, strike and return. The next story checkpoint is the night alarm.
+
+## Final Deployment
+
+The night departure, lake meeting and empty Athebyne garrison lead to a saved decision. Run `node scripts/border-check.mjs` and `node scripts/border-check.mjs --phone` to reload the decision, reach Eltuval and return to Athebyne. The defense route uses the same frontier and the street leading to the silver mine.

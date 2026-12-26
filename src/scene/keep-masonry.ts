@@ -114,7 +114,7 @@ const radial = (a: number, r: number, y: number, side = 0): XYZ =>
 
 export type Section = { start: number; stop: number; center: T.Vector3; bed: number };
 
-class Lodge {
+export class Lodge {
   private positions: number[] = [];
   private tiles: number[] = [];
   private faces: number[] = [];

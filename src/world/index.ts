@@ -21,6 +21,7 @@ export async function createWorld(scene: Scene, quality: number) {
   const group = new Group();
   group.name = 'The heights';
   const weatherTime = { value: 0 };
+  const night = { value: 0 };
   const repeat = (name: string) =>
     sampler.loadAsync(asset(name)).then(texture => {
       texture.wrapS = texture.wrapT = RepeatWrapping;
@@ -51,10 +52,12 @@ export async function createWorld(scene: Scene, quality: number) {
     viewProjection = new Matrix4();
   const chunks: Mesh[] = [];
   group.traverse(node => {
+    if (node instanceof Mesh && node.material.uniforms) node.material.uniforms.night = night;
     if (node instanceof Mesh && node.frustumCulled && !node.material.transparent) chunks.push(node);
   });
   return {
     flow,
+    night,
     castle: castle.group,
     samples: land.samples,
     update(_dt: number, time: number, camera: PerspectiveCamera) {

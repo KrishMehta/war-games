@@ -6,6 +6,7 @@ import { holdTime, type Rescue } from './sim/rescue';
 import { clamp } from './sim/course';
 import { distance, towers } from './sim/land';
 import { skills, type Match, type Marker } from './sim/match';
+import type { Border } from './sim/border';
 import type { Sortie } from './sim/play';
 
 const hud = document.getElementById('hud')!;
@@ -40,6 +41,7 @@ export class Hud {
     this.lastPaint = -1;
     this.marks = [];
     this.lastMarks = [];
+    hud.classList.remove('discovery');
     hud.dataset.mode = run.mode;
     hud.dataset.phase = touch.dataset.phase = '';
     hud.innerHTML = `<div class="top-left"><span class="diamond">IV</span><div><small id="area"></small>
@@ -56,9 +58,10 @@ export class Hud {
       <div id="right-pad">${touchKey('brake', 'Brake')}${touchKey('dash', 'Surge')}</div>
       <div id="air-keys">${run.match ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
         touchKey('pass', 'Pass') + touchKey('signal', 'Signal') + touchKey('power', 'Power') +
-        touchKey('strike', 'Intercept') : ''}</div>`;
-    if (run.match) {
-      read('pressure').hidden = false;
+        touchKey('strike', 'Intercept') : run.border ? touchKey('follow', 'Follow') +
+        (run.mode === 'night' ? touchKey('signal', 'Call') : '') : ''}</div>`;
+    if (run.match || run.border) {
+      read('pressure').hidden = !run.match;
       read('right-score').innerHTML = '<small id="egg"></small><strong id="timer"></strong>';
       read('bearings').innerHTML = '<i></i><span id="course"></span>';
     }
@@ -92,6 +95,7 @@ export class Hud {
       }
       let px = clamp((x + 1) * 0.5, 0.048, 0.952) * innerWidth;
       let py = clamp((y + 1) * 0.5, 0.14, 0.8) * innerHeight;
+      if (phone && py < 0.234 * innerHeight && Math.abs(px / innerWidth - 0.5) < 0.18) py = 0.234 * innerHeight;
       if (phone && py > innerHeight * 0.62 && (px < 140 || px > innerWidth - 158)) py = innerHeight * 0.59;
       const wide = m.name && m.color !== 'red';
       if (wide) px = clamp(px, 64, innerWidth - 64);
@@ -116,6 +120,28 @@ export class Hud {
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
     for (let i = count; i < this.marks.length; i++) this.marks[i].hidden = true;
+  }
+
+  private border(b: Border) {
+    const phone = this.input.device === 'touch';
+    const k = keys[this.input.device];
+    const eltuval = b.order === 'eltuval';
+    const ahead = Math.round(distance(b.f, b.target));
+    write('area', eltuval ? 'New orders' : b.broken ? 'Beyond the wards' : 'Southeast sector');
+    write('objective', b.label);
+    write('egg', eltuval ? 'Report by' : b.waiting ? '' : 'Distance');
+    write('timer', eltuval ? clock(b.timeLeft) : b.waiting ? '' : ahead + ' m');
+    const course = eltuval ? 'Eltuval' : 'Athebyne';
+    write('course', b.waiting ? '' : course + '   ·   ' + (phone ? 'Follow' : 'Hold ' + k.follow));
+    read('bearings').classList.toggle('tracking', this.input.pilot.follow);
+    write('call', b.callout);
+    read('call').style.opacity = b.phase === 'wards' && b.f.z < 325 ? String(clamp((b.f.z - 225) / 93, 0.23, 1)) : '1';
+    hud.classList.toggle('discovery', b.waiting);
+    if (b.canCall) return phone ? 'Tap Call to hail ' + (b.phase === 'lake' ? 'the fliers' : 'the garrison') :
+      k.signal + (b.phase === 'lake' ? '   Hail the gryphon fliers' : '   Call the garrison');
+    if (b.waiting || b.phase === 'lake' && b.answer) return '';
+    if (!this.input.pilot.follow) return 'Hold ' + k.follow + '   Follow the route';
+    return eltuval && b.time < 8 ? k.surge + '   Surge through the pass' : '';
   }
 
   private incident(r: Rescue, inverted: boolean) {
@@ -236,12 +262,15 @@ export class Hud {
     const mobile = this.input.device === 'touch';
     const k = keys[this.input.device];
     hud.classList.toggle('cinematic', launching);
-    touch.hidden = !mobile || launching;
+    touch.hidden = !mobile || launching || !!run.border?.waiting;
     read('commands').hidden = mobile;
     if (this.lastPaint < 0 || run.time - this.lastPaint > 0.067) {
       this.lastPaint = run.time;
       let text = '';
-      if (run.match) {
+      if (run.border) {
+        text = this.border(run.border);
+        this.lastMarks = run.border.markers();
+      } else if (run.match) {
         text = this.match(run.match, inverted);
         this.lastMarks = run.match.markers();
       } else if (!launching) {

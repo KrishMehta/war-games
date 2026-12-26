@@ -185,7 +185,7 @@ export function weather(weatherTime: { value: number }, flow: Texture, chimneys:
           float w=abs(p.x+.38*(a.r-.5)*t+.19*(b.g-.5)*t);
           float plume=1.-smoothstep(.0,.091+t*.91,w);
           float opacity=plume*(1.-t)*vBank.z*smoothstep(.11,.76,a.r+.22*b.r);
-          gl_FragColor=vec4(vec3(.262,.275,.302),opacity);
+          gl_FragColor=vec4(vec3(.262,.275,.302),opacity*(1.-night));
           ${finish}
           return;
         }
@@ -208,7 +208,7 @@ export function weather(weatherTime: { value: number }, flow: Texture, chimneys:
                      smoothstep(-180.,155.,vWorld.y));
         shade += vec3(.16,.19,.23)*wet;
         vec3 lit=shade+vec3(.646,.284,.084)*backlight;
-        gl_FragColor=vec4(lit*silver,opacity);
+        gl_FragColor=vec4(duskLight(lit*silver),opacity);
         ${finish}
       }
     `

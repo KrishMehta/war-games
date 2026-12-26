@@ -1,0 +1,198 @@
+import { random } from '../scene/kit';
+import { clamp, mix, PI, TAU } from '../sim/course';
+import type { Ground } from '../sim/land';
+import { escape, mineRidge, terraces, town, type Plan } from '../sim/town';
+import { Mason, black, brass, cavity, cobbles, lamp, limestone, seal, soil, stone, strata, vault, wood, type P } from './mason';
+
+const timber = 0x86593b, ash = 0x786357;
+
+export function shelf(m: Mason, land: Ground, index: number) {
+  const rand = random(357+index), edge = terraces[index];
+  const centre: P = index ? [22,-.136,-212] : [168,-.136,-207];
+  const wall: Plan[] = [];
+  for (let i = 0; i < edge.length; i++) {
+    const [x,z] = edge[i], [a,b] = edge[(i+1)%edge.length];
+    const count = Math.ceil(Math.hypot(a-x,b-z)/4.48);
+    for (let j = 0; j < count; j++) wall.push([mix(x,a,j/count), mix(z,b,j/count)]);
+  }
+  const cliff = wall.map(([x,z], i) => {
+    const [a,b] = wall[(i+wall.length-1)%wall.length], [c,d] = wall[(i+1)%wall.length];
+    const nx = (d-b)/Math.hypot(c-a,d-b), nz = (a-c)/Math.hypot(c-a,d-b);
+    const cut: P[] = [[x,-.136,z], [x,-2.6,z], [x-.29*nx,-3.04,z-.29*nz], [x+nx,-11.1,z+nz]];
+    const floor = Math.min(land.base(x,z),land.base(x+8*nx,z+8*nz),land.base(x+17*nx,z+17*nz));
+    const depth = town.y-floor+23;
+    for (let j = 0; j <= 22; j++) {
+      const h = 8.88 + (j/22)**1.28*depth;
+      const fold = Math.sin(0.26*h + .14*x - .091*z);
+      const r = clamp((h-4)*.21,1.39,17.6) * (.81+.19*rand() + fold*.07);
+      cut.push([x+nx*r,-h+fold*1.45+rand()*1.51,z+nz*r]);
+    }
+    return cut;
+  });
+  for (let i = 0; i < cliff.length; i++) {
+    const p = cliff[i], q = cliff[(i+1)%cliff.length];
+    m.quad(p[0],q[0],centre,centre,soil);
+    for (let j = 1; j < p.length; j++) {
+      const slot = j===1 ? vault : j===2 ? limestone : j===3 ? stone : strata;
+      m.quad(p[j],q[j],q[j-1],p[j-1],slot,0xf1e4d6,.89,j===3 ? 1.44 : .53,.77+rand()*.25);
+    }
+    const [x,,z] = p[0], [u,,v] = q[0];
+    const crossing = x>51 && x<95 && Math.abs(z+211)<9;
+    if (!crossing) {
+      m.beam([x,.13,z],[u,.13,v],.64,stone,0xc5b39b,.91);
+      m.beam([x,.66,z],[u,.66,v],.84,limestone,0xdfcdb4,.18);
+      if (i%3===0) {
+        m.taper(x,-13,z,2.45,13.4,2.41,1.34,1.18,vault);
+        m.box(x,.42,z,1.4,.53,1.34,limestone);
+      }
+    }
+  }
+}
+
+export function bridge(m: Mason) {
+  m.box(73,-1.84,-211,39,1.69,11.8,stone);
+  for (const x of [55,73,91]) {
+    m.taper(x,-74,-211,6.3,67.5,14.4,2.3,10.82,vault,0xd0b598);
+    for (const y of [-32.55,-13.64]) m.box(x,y,-211,4.76,.92,13.5,limestone);
+  }
+  for (const cx of [64,82]) {
+    for (const centre of [-11.8,-31]) for (let i = 0; i < 19; i++) {
+      const arch = (j: number, s: number, inset = 0, lip = 0): P => {
+        const a = j*PI/19;
+        return [cx+(7.83+inset)*Math.cos(a),centre+(8.93+inset)*Math.sin(a),-211+s*(5.42+lip)];
+      };
+      for (const s of [-1,1]) {
+        const a = arch(i,s), b = arch(i+1,s);
+        const y = centre > -20 ? -1.69 : centre+10.51;
+        m.quad(a,b,[b[0],y,b[2]],[a[0],y,a[2]],vault,0xdfcdb8,.23,1.5);
+        m.quad(arch(i,s,0,.11),arch(i+1,s,0,.11),arch(i+1,s,1.1,.17),arch(i,s,1.1,.17),
+          limestone,0xd1bda6,.37,.24,i%2 ? .76 : 1.12);
+      }
+      m.quad(arch(i,-1),arch(i,1),arch(i+1,1),arch(i+1,-1),vault,ash,1.9,.41);
+    }
+  }
+  for (const z of [-216.63,-205.37]) {
+    m.box(73,-.18,z,38.46,1.14,.58,stone);
+    m.box(73,.95,z,38.95,.25,.81,limestone);
+    for (let x = 55; x <= 92; x+=6) m.box(x,0,z,.88,1.44,.96,vault);
+  }
+}
+
+function strip(m: Mason, a: Plan, b: Plan, w: number, y: number) {
+  const dx = b[0]-a[0], dz = b[1]-a[1], l = Math.hypot(dx,dz);
+  const p = ([x,z]: Plan, sign: number): P => [x+sign*dz*w/l, y, z-sign*dx*w/l];
+  m.quad(p(a,-1),p(a,1),p(b,1),p(b,-1),cobbles,0xdbb99b);
+}
+
+export function streets(m: Mason) {
+  const alleys: Plan[][] = [
+    [[103,-213],[100,-234],[116,-259]], [[123,-213],[122,-245],[120,-257]],
+    [[136,-210],[135,-258]], [[149,-205],[149,-265]], [[172,-208],[173,-226],[174,-245]],
+    [[185,-220],[202,-233],[226,-240]], [[204,-224],[221,-215],[234,-203]],
+    [[143,-203],[137,-189],[137,-167],[160,-154]], [[120,-208],[121,-194],[122,-177]],
+    [[181,-214],[178,-195],[179,-175],[190,-159]], [[198,-212],[195,-189],[201,-169]],
+    [[161,-203],[165,-188],[165,-153]], [[212,-223],[206,-183],[220,-168]],
+    [[37,-211],[39,-190],[35,-179]], [[27,-211],[25,-218],[24,-245]], [[52,-211],[53,-238]]
+  ];
+  alleys.forEach((points,i) => {
+    for (let j = 1; j < points.length; j++) strip(m,points[j-1],points[j],2.06,-.07+i*.002);
+  });
+  const road = (i: number, side: number): P => {
+    const p = escape(i/60), before = escape((i-.5)/60), after = escape((i+.5)/60);
+    const dx = after.x-before.x, dz = after.z-before.z, len = Math.hypot(dx,dz);
+    return [p.x+dz*side/len,0,p.z-dx*side/len];
+  };
+  for (let i = 0; i < 60; i++) {
+    m.quad(road(i,-5.36),road(i,5.36),road(i+1,5.36),road(i+1,-5.36),cobbles,0xf6d8ad);
+    for (const s of [-1,1]) m.beam(road(i,s*5.25),road(i+1,s*5.25),.39,limestone,0xc6b495,.21);
+  }
+  m.box(210,-.161,-228,22,.13,17.41,cobbles);
+  m.box(131,-.181,-202,24,.15,12.4,cobbles);
+}
+
+function cart(m: Mason, x: number, z: number) {
+  m.place(x,z);
+  const rand = random(7343);
+  m.taper(0,.5,0,2.17,1.21,1.45,3.12,1.96,wood,0xa37a4e);
+  m.box(0,1.67,0,3.19,.13,2.08,black);
+  for (let i = 0; i < 13; i++) m.drum(rand()*2.39-1.2,1.8,rand()*1.15-.575,
+    .49,.23,.16+rand()*.49,5,strata,0x60524b);
+  for (const s of [-1,1]) {
+    m.beam([s*.86,.52,-.78],[s*1.23,1.78,-1.04],.16,black);
+    m.beam([s*.86,.52,.78],[s*1.23,1.78,1.04],.16,black);
+    for (const q of [-1,1]) {
+      const center: P = [s*.84,.51,q*.91];
+      for (let j = 0; j < 12; j++) {
+        const rim = (k: number): P => [center[0]+.46*Math.sin(k*TAU/12),.51+.46*Math.cos(k*TAU/12),q*.91];
+        m.quad(rim(j),rim(j+1),center,center,black,0x837155);
+      }
+      m.box(s*.84,.39,q*.91,.24,.24,.19,brass);
+    }
+  }
+  m.place();
+}
+
+export function quarry(m: Mason) {
+  const rand = random(911);
+  const rim: Plan[] = [];
+  for (let i = 0; i < mineRidge.length; i++) {
+    const a = mineRidge[i], b = mineRidge[(i+1)%mineRidge.length];
+    const count = i===5 ? 1 : Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/3.1);
+    for (let j = 0; j < count; j++) rim.push([mix(a[0],b[0],j/count),mix(a[1],b[1],j/count)]);
+  }
+  const wall = rim.map(([x,z]) => {
+    const column: P[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i/12;
+      const r = t<.25 ? 1 : 1 - ((t-.25)/.75)**1.31;
+      const a = mix(2,x,r), b = mix(-213,z,r);
+      const split = i>3 && i<12 ? rand() * 2.5-1.25 : 0;
+      column.push([a+split, i===0 ? -.17 : t*41 + split*1.42,b+split]);
+    }
+    return column;
+  });
+  for (let i = 0; i < rim.length; i++) {
+    const a = wall[i], b = wall[(i+1)%wall.length];
+    const open = a[0][0]===17 && a[0][2]===-216;
+    for (let j = open ? 3 : 0; j < 12; j++) {
+      m.quad(a[j],b[j],b[j+1],a[j+1],strata,0xe5dfd3,1,1,.64+rand()*.52);
+    }
+  }
+  // An actual opening through the first courses of rock, then a receding
+  // tunnel with sleeper timbers, lanterns and a dark bend beyond the rails.
+  m.place(17,-211,PI/2);
+  m.front(0,-.1,-21,10.3,11.2,cavity,0x0a0906);
+  m.box(0,-.28,-8.7,11,.3,22.42,stone,ash);
+  for (const s of [-1,1]) {
+    m.box(s*5.16,0,-9.67,.52,10.56,22.8,vault,ash);
+    m.taper(s*6.71,-.1,.39,3.24,13.6,3.23,2.71,2.73,vault,0xcfbea1);
+    m.box(s*6.71,13.43,.39,3.44,.72,3.37,limestone);
+    m.box(s*6.71,2.72,1.94,.46,7.79,.42,lamp);
+  }
+  m.box(0,9.96,-9.67,10.62,.78,22.93,vault,0x30261e);
+  for (let depth = 1.9; depth >= -20; depth-=3.82) {
+    for (const s of [-1,1]) {
+      m.beam([s*4.85,0,depth],[s*4.43,9.63,depth],.77,wood,timber);
+      m.beam([s*4.58,5.81,depth],[s*1.72,9.62,depth],.61,wood,timber);
+      m.box(s*4.72,2.24,depth,.87,.41,.86,black);
+    }
+    m.box(0,9.18,depth,10.41,.79,.84,wood,timber);
+    m.box(0,8.42,depth,.46,.69,.48,lamp);
+  }
+  m.box(0,9.9,1,16.44,3.14,2.74,wood,timber);
+  m.box(0,12.98,1,16.74,.53,3.18,black);
+  m.front(0,9.06,2.53,5.6,5.6,seal);
+  for (const s of [-1,1]) {
+    m.beam([0,16.31,2.37],[s*9.32,12.85,2.37],.59,wood);
+    m.beam([s*8.12,10.11,2.49],[s*3.11,13.18,2.49],.34,brass);
+  }
+  m.place();
+  for (const z of [-214.03,-206.25]) {
+    for (let x=1; x<=43; x+=1.18) m.box(x,.016,z,.26,.09,2.24,wood,timber);
+    for (const s of [-1,1]) m.box(21.9,.096,z+s*.76,42.48,.13,.15,black);
+  }
+  m.detail = true;
+  cart(m,27,-206.25);
+  cart(m,35,-214.03);
+  m.detail = false;
+}

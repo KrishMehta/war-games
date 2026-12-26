@@ -1,3 +1,4 @@
+import { frontierSurface } from './posts';
 import { keepSurface } from './keep';
 import { clamp, ease, mix, type Point } from './course';
 
@@ -105,6 +106,7 @@ export class Ground {
 
   top(x: number, z: number, extra = 0) {
     let y = this.terrain(x, z);
+    if (this.frontier) y = frontierSurface(x, z, extra, y);
     if (!this.frontier && Math.abs(x) < 554 && Math.abs(z) < 554) {
       const k = Math.round(z * 0.5 + 280) * size + Math.round(x * 0.5 + 280);
       const r = this.roofs;

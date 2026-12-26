@@ -93,7 +93,7 @@ class Game {
         <div class="title-main" data-title="GAMES">GAMES</div>${crestRule}</h1>
       <nav class="menu">${button('lesson', 'Begin', 'primary')}
         ${this.journal.data.checkpoint ? button('continue', 'Continue story') : ''}
-        ${button('brief', 'First exercise')}${button('free', 'Free flight')}</nav>
+        ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('free', 'Free flight')}</nav>
     </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>`);
   }
 
@@ -121,6 +121,38 @@ class Game {
     this.sound.play('horn', -0.32, 80);
   }
 
+  private alarm() {
+    const [follow, call] = this.input.device === 'touch' ? ['Follow', 'Call'] :
+      this.input.device === 'pad' ? ['D-pad down', 'Y'] : ['G', 'Q'];
+    this.run = new Sortie('title', this.view.land);
+    this.run.tick(this.input.pilot);
+    this.sound.play('horn');
+    this.show('alarm', `<section class="page orders">
+      <small>War Games &nbsp; · &nbsp; Final deployment</small><h2>Night alarm</h2>${crestRule}
+      <p>Basgiath has sounded the alarm. Command is simulating a collapse of the wards and simultaneous attacks along the border.</p>
+      <div class="orders-text"><p><strong>Fourth Wing &nbsp; · &nbsp; Southeast</strong></p>
+        <p>Fly with Xaden to establish headquarters at Athebyne. Keep the formation in sight beyond the wards.</p>
+        <p>Hold <kbd>${follow}</kbd> for the route. Use <kbd>${call}</kbd> to hail a flier or the garrison when you draw near.</p></div>
+      <p class="risk">This is a scored exercise. Report to the outpost.</p>
+      <nav class="menu">${button('night', 'Fly southeast', 'primary')}${button('home', 'Back')}</nav>
+    </section>`);
+  }
+
+  private choice() {
+    const data = this.journal.data;
+    data.arrived = true;
+    data.checkpoint = 'choice';
+    this.journal.save();
+    this.show('choice', `<section class="page orders">
+      <small>Athebyne &nbsp; · &nbsp; Sealed orders</small><h2>The empty post</h2>${crestRule}
+      <p>The garrison is gone. Fourth Wing has been reassigned. Below the ridge, four venin are closing on Resson.</p>
+      <div class="orders-text"><p><strong>Report to Eltuval.</strong> Reach the new headquarters in 67 seconds to stay in the War Games. The fliers will defend the town alone.</p>
+        <p><strong>Defend Resson.</strong> Forfeit the exercise and protect the road into the mine. The people and the danger are real.</p></div>
+      <p class="risk">Your decision is saved here. You can return to it after either flight.</p>
+      <nav class="menu">${button('defend', 'Defend Resson', 'primary')}${button('eltuval', 'Report to Eltuval')}</nav>
+    </section>`);
+  }
+
   private async start(mode: Mode, retry = false) {
     this.planned = mode;
     const data = this.journal.data;
@@ -134,6 +166,11 @@ class Game {
       }
       this.journal.save();
     }
+    if (mode === 'night' || mode === 'choice' || mode === 'eltuval') {
+      data.checkpoint = mode;
+      delete data.rescue;
+      this.journal.save();
+    }
     const resume = mode === 'match' && retry ? data.rescue : undefined;
     const run = new Sortie(mode, this.view.land, ['free', 'contest'].includes(mode) ? data.rider : 0,
       resume?.seed ?? this.attempt, this.chime);
@@ -142,10 +179,11 @@ class Game {
     this.show('loading', '<section class="page"><small>Fourth Wing</small><h2>Forming up</h2>' + crestRule + '</section>');
     const request = this.pending;
     try {
-      await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(run.match?.units.map(m => m.index) ?? [])]);
+      await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(run.match?.units.map(m => m.index) ?? run.border?.riders.map(m => m.index) ?? [])]);
       if (request !== this.pending) return;
       this.run = run;
       this.view.recenter();
+      if (run.border?.isChoice) return this.choice();
       this.resume();
     } catch (e) {
       console.warn(e);
@@ -179,10 +217,20 @@ class Game {
       if (!data.best || data.best > s.time) data.best = s.time;
       this.journal.save();
     }
+    const route = this.run.mode === 'eltuval';
+    if (route && r.won) {
+      const data = this.journal.data;
+      if (!data.endings.includes(this.run.mode)) data.endings.push(this.run.mode);
+      data.checkpoint = 'choice';
+      this.journal.save();
+    }
     const recap = s && !s.drill ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
       <span><small>Handoffs</small>${s.passes}</span><span><small>Intercepts</small>${s.counters}</span></div>` : '';
     this.show('debrief', `<section class="page"><small>Flight report</small><h2>${r.title}</h2>${crestRule}
-      <p>${r.event}</p><p>${r.detail}</p>${recap}<nav class="menu">${button('retry', 'Retry checkpoint')}
+      <p>${r.event}</p><p>${r.detail}</p>${recap}<nav class="menu">
+      ${s?.story && r.won ? button('alarm', 'Final deployment', 'primary') : ''}
+      ${route ? button('choice', 'Replay decision') : ''}
+      ${s?.story && r.won ? '' : button('retry', 'Retry checkpoint')}
       ${s && !s.drill ? button(s.story ? 'launch' : 'contest', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
@@ -198,10 +246,14 @@ class Game {
         return;
       }
       case 'brief': return this.brief();
+      case 'alarm': return this.alarm();
+      case 'night': case 'choice': case 'eltuval': return this.start(act);
       case 'launch': return this.start('match');
       case 'continue': {
         const point = this.journal.data.checkpoint;
         this.attempt = this.journal.data.seed;
+        if (point === 'night') return this.alarm();
+        if (point === 'choice' || point === 'eltuval') return this.start(point);
         return this.start(point === 'lesson' ? 'lesson' : 'match', true);
       }
       case 'contest': case 'rescue': return this.start(act);
@@ -248,7 +300,8 @@ class Game {
     const before = this.run.time - summit;
     this.input.poll(dt);
     const playing = this.screen === 'flight';
-    if (playing || this.screen === 'title') {
+    const alarm = this.screen === 'alarm';
+    if (playing || this.screen === 'title' || this.screen === 'choice' || alarm) {
       this.debt += dt;
       while (this.debt >= STEP && !this.run.result) {
         this.debt -= STEP;
@@ -261,8 +314,9 @@ class Game {
           this.journal.save();
         }
       }
-      this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced);
+      this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced, alarm);
       if (this.run.result) this.results();
+      else if (playing && this.run.border?.isChoice) this.choice();
       else if (playing && this.run.goal === 4) this.choose('skip');
       else if (playing) this.hud.paint(this.run, this.view.lens.camera, this.journal.data.settings.invert);
       this.view.adapt(elapsed);
@@ -274,7 +328,8 @@ class Game {
       if (before < 5.16 && time >= summit + 5.16) this.sound.play('takeoff');
     }
     this.sound.update(dt, { mood: this.screen === 'title' ? 'title' :
-      this.run.result ? this.run.result.won ? 'victory' : 'grief' : this.run.match ? 'battle' : 'flight', paused: this.screen === 'pause',
+      this.run.result ? this.run.result.won ? 'victory' : 'grief' : this.run.match ? 'battle' :
+      this.run.border || alarm ? 'night' : 'flight', paused: this.screen === 'pause',
       stopped: playing && !!this.run.match?.rescue?.stopped, speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
     requestAnimationFrame(this.frame);
   };

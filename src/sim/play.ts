@@ -1,11 +1,12 @@
 import { landing } from '../scene/field';
+import { Border, type Order } from './border';
 import { Match, type Chime } from './match';
 import { bondFor } from '../drake/bonds';
 import { clamp, ease, mix, PI } from './course';
 import { advance, flight, STEP, type Pilot, type Command } from './flight';
 import { Ground, translate } from './land';
 
-export type Mode = 'title' | 'lesson' | 'free' | 'match' | 'contest' | 'rescue';
+export type Mode = 'title' | 'lesson' | 'free' | 'match' | 'contest' | 'rescue' | Order;
 export type Result = { won: boolean; title: string; detail: string; event: string };
 export const summit = 2.38;
 export const mountTime = 0.38;
@@ -20,11 +21,17 @@ export class Sortie {
   practice = 0;
   result: Result | null = null;
   match?: Match;
+  border?: Border;
   companion = { ...this.f };
 
   constructor(readonly mode: Mode, readonly land: Ground, index = 0, readonly seed = 1, readonly chime: Chime = () => {}) {
     this.f = flight(['lesson', 'match', 'rescue'].includes(mode) ? 0 : index);
     land.obstacles = [];
+    land.frontier = mode === 'night' || mode === 'choice' || mode === 'eltuval';
+    if (mode === 'night' || mode === 'choice' || mode === 'eltuval') {
+      if (index) this.f = flight();
+      this.border = new Border(mode, this.f, land, chime);
+    }
     if (mode === 'match' || mode === 'contest' || mode === 'rescue') {
       this.match = new Match(this.f, land, seed, chime, mode === 'match', mode === 'rescue');
     }
@@ -73,6 +80,7 @@ export class Sortie {
 
   command(command: Command) {
     this.match?.command(command);
+    this.border?.command(command);
   }
 
   tick(input: Pilot) {
@@ -94,7 +102,8 @@ export class Sortie {
       f.power = 0.13 + 0.48 * ease(Math.cos(0.55 * t));
     } else if (this.launching) this.launch(STEP);
     else {
-      if ((!rescue || rescue.airborne) && advance(f, this.match?.pilot(input) ?? input, this.land) === 'impact') {
+      const pilot = this.match?.pilot(input) ?? this.border?.pilot(input) ?? input;
+      if (!this.border?.waiting && (!rescue || rescue.airborne) && advance(f, pilot, this.land) === 'impact') {
         this.result = { won: false, title: 'Ground strike', event: 'The dive ran out of room.',
           detail: 'Pull up earlier. Brake before a steep turn and give the wings time to open.' };
         return;
@@ -104,6 +113,10 @@ export class Sortie {
         if (rescue && !rescue.airborne) f.clearance = f.y - this.land.top(f.x, f.z, 2.1);
         this.match.tick(dt);
         this.result = rescue?.result ?? this.match.result;
+      }
+      if (this.border) {
+        this.border.tick(STEP);
+        this.result = this.border.result;
       }
       if (this.mode === 'lesson') {
         const task = [Math.abs(f.roll) > 0.36, f.pitch < -0.28, f.pitch > 0.23, input.dash][this.goal];

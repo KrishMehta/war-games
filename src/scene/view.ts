@@ -6,6 +6,9 @@ import { summit, downstroke, type Sortie } from '../sim/play';
 import { translate } from '../sim/land';
 import { Air } from './air';
 import { Lightning } from './bolt';
+import { Creatures } from './creatures';
+import { Forts } from './forts';
+import { outpost, headquarters } from '../sim/posts';
 import { Incident } from './incident';
 import { spire } from '../sim/match';
 import { Keeps, crystalEgg } from './keeps';
@@ -14,6 +17,7 @@ import { Chase } from './chase';
 import { Flock } from './flock';
 import { Grade } from './grade';
 import { mountain } from './mountains';
+import { Resson } from './resson';
 import { Rigging } from './rigging';
 import { type Stage, createStage, rendererFor } from './stage';
 
@@ -22,6 +26,9 @@ export class View {
   readonly grade: Grade;
   readonly air: Air;
   readonly lightning: Lightning;
+  readonly creatures: Creatures;
+  private town?: Resson;
+  private forts?: Forts;
   private incident: Incident;
   readonly signals: Signals;
   private keeps?: Keeps;
@@ -51,6 +58,7 @@ export class View {
     this.policy = setting;
     this.grade = new Grade(renderer);
     this.lightning = new Lightning(stage.scene);
+    this.creatures = new Creatures(stage.scene);
     this.incident = new Incident(stage.scene);
     this.signals = new Signals(stage.scene);
     this.air = new Air(stage.scene, stage.world.flow, stage.course.braziers);
@@ -106,9 +114,12 @@ export class View {
     this.snap = true;
   }
 
-  render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean) {
+  render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean, alarm = false) {
     const { stage, lens, flock } = this;
-    const { f, clock } = run;
+    const { f, clock, border } = run;
+    const darkness = alarm ? 1 : border?.darkness ?? 0;
+    stage.world.castle.visible = stage.escarpment.root.visible = !this.land.frontier;
+    this.creatures.begin();
     const rescue = run.match?.rescue;
     const worldDt = dt * (rescue?.worldRate ?? 1);
     const t = run.launching ? run.time - summit : run.time;
@@ -119,6 +130,16 @@ export class View {
     const impact = ease(m / 0.12) * (1 - ease((m - 0.55) / 0.38));
     const launch = ease((t - 4.27) / 1.33);
     if (title) lens.title(f, t, reduced);
+    else if (border?.waiting) {
+      const u = reduced ? 0.72 : ease(border.elapsed / 6.7);
+      const choice = border.isChoice;
+      const p = { ...outpost, y: outpost.y + (choice ? 7 : 6.1) };
+      lens.orbit(p, choice ? 0.41 : -0.47 + u * 0.48, choice ? 0.52 : 0.51 - 0.169 * u,
+        choice ? 57 : 82 - 50 * u, choice ? 0.49 : 0, choice ? 54 : 56);
+    }
+    else if (border?.result?.won) {
+      lens.orbit({ ...headquarters, y: headquarters.y + 12 }, -0.63, 0.37, 86, 0.43, 49);
+    }
     else if (start && t < 5.6) lens.mount(f, t, flock.hero.scale, reduced);
     else if (start) lens.flyby(f, t, reduced);
     else {
@@ -128,6 +149,7 @@ export class View {
     }
     this.snap = start;
     stage.portrait(-1, title || start);
+    stage.darken(darkness);
     flock.start(dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } : undefined);
     if (f.index === 0) {
@@ -150,6 +172,18 @@ export class View {
         const p = translate(f, 0.78, 147 + i * 19, x - 29 * i, 10 + 4.3 * i + Math.cos(t * 0.72 + i) * 1.8);
         flock.wingman(index, dt, { ...p, yaw: PI * 0.72, pitch: 0.04, roll: -0.12 }, t, camera);
       }
+    }
+    if (this.town) this.town.root.visible = this.land.frontier;
+    if (this.forts) this.forts.root.visible = this.land.frontier;
+    if (this.land.frontier) {
+      this.forts ??= new Forts(stage, this.land);
+      this.forts.update(clock, camera, this.air, run.mode === 'night');
+      this.town ??= new Resson(stage, this.land);
+      this.town.update(clock, camera, this.air, [-1, -1, -1], border?.waiting ? 0.7 : run.mode === 'eltuval' ? 1 : 0.07);
+    }
+    if (border) {
+      for (const u of border.riders) flock.wingman(u.index, dt, u, clock, camera);
+      for (const [i, u] of border.fliers.entries()) this.creatures.fly('gryphon', i, u, clock, 0.78, 0, 0);
     }
     this.egg.visible = !!run.match?.eggCarrier;
     if (this.keeps) this.keeps.root.visible = !!run.match;
@@ -185,6 +219,6 @@ export class View {
     if (nearWall) this.rigging.update(clock, camera, f);
     stage.update(worldDt, clock, camera, f, 1.3 + 0.45 * Math.sin(clock * 0.65));
     this.air.draw(clock, camera, this.quality, start ? t - downstroke : -1, this.land.frontier);
-    this.grade.render(stage.scene, camera, this.quality);
+    this.grade.render(stage.scene, camera, this.quality, 0, darkness);
   }
 }

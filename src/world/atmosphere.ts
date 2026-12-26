@@ -12,6 +12,13 @@ export const atmosphere = /* glsl */ `
   const float pi = 3.14159265359;
   const float tau = 6.28318530718;
   uniform float weatherTime;
+  uniform float night;
+
+  vec3 duskLight(vec3 color) {
+    float luminance = dot(color, vec3(.23, .68, .09));
+    vec3 moon = mix(color, vec3(luminance), .45)*vec3(.073, .146, .31);
+    return mix(color, moon + vec3(.0011,.0017,.0039), night);
+  }
 
   vec3 airLight(vec3 dir) {
     float facing = max(0., dot(dir, sun));
@@ -40,7 +47,7 @@ export const atmosphere = /* glsl */ `
     float bands = .48+.22*sin(phase*13.7)+.19*cos(phase*29.6)+.043*sin(phase*115.9);
     float rays = smoothstep(.25,.95,bands)*smoothstep(-.08,.33,-fan.y)
                * smoothstep(.65,.98,dot(direction,sun))*smoothstep(120.,690.,reach);
-    return mix(color, tint, opacity) + beam * .049 * rays;
+    return duskLight(mix(color, tint, opacity) + beam * .049 * rays);
   }
 `;
 
@@ -109,6 +116,24 @@ export function sky(weatherTime: { value: number }, clouds: Texture) {
         float transmission = 1. - .72 * volume.b;
         radiance += vec3(2.8,1.22,.23) * exp(-sunRadius*11.) * transmission;
         radiance += vec3(9.,7.,4.) * smoothstep(.999884,.999912,facing) * transmission;
+        if (night > .001) {
+          vec3 moon = normalize(vec3(.088,.289,-.953));
+          float separation = length(moon - ray);
+          float rim = exp(-separation*6.);
+          vec3 cobalt = mix(vec3(.001,.003,.018), vec3(.041,.091,.166), pow(horizon, 1.87));
+          vec3 storm = vec3(.042,.087,.19)*(.18*volume.g+.89*volume.r+.24*volume.b);
+          vec3 blue = cobalt * (1. - volume.b) + storm + vec3(.051,.106,.173)*rim;
+          float ring = 1.-smoothstep(.029,.031,separation);
+          vec2 cell = vault*vec2(1140.,326.);
+          vec2 id = floor(cell);
+          float variation = fract(sin(dot(id,vec2(24.23,74.87)))*4137.23);
+          float star = step(.987,variation)*(1.-smoothstep(.03,.31,length(fract(cell)-.5)))*cover;
+          blue += star * (1.-volume.b)*vec3(.27,.39,.52)*(.61+.32*sin(weatherTime*1.39+id.y));
+          float terminator = 1. - smoothstep(.025,.030,length(moon-vec3(.017,-.008,0.)-ray));
+          blue += vec3(.85,1.14,1.51)*(ring*(1.-.9*terminator)+.27*exp(-separation*28.))*transmission;
+          blue += vec3(.086,.054,.043)*exp(-elevation*13.)*(1.-night);
+          radiance = mix(radiance,blue,night);
+        }
         gl_FragColor = vec4(radiance, 1.);
         ${finish}
       }

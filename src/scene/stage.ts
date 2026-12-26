@@ -238,7 +238,24 @@ export async function createStage(renderer: T.WebGLRenderer, q: number, progress
     previous.setScalar(10000);
     fitShadows();
   };
-  return { scene, course, world, kit, sun, update, escarpment, setQuality, portrait };
+  const moon = new T.Color(0xaccfff);
+  const sky = scene.environmentIntensity;
+  const darken = (level: number) => {
+    if (!level && world.night.value === 0) return;
+    world.night.value = level;
+    if (sitting >= 0 && !level) {
+      scene.environmentIntensity = sky;
+      return;
+    }
+    sun.color.setHex(0xffdfae).lerp(moon, level);
+    sun.intensity = 3.26 - 1.22 * level;
+    hemi.intensity = 1.5 - 0.77 * level;
+    rim.color.setHex(0xc4daf9).lerp(moon, level);
+    rim.intensity = 0.68 + 0.29 * level;
+    scene.environmentIntensity = sky * (1 - 0.63 * level);
+    (scene.fog as T.FogExp2).color.setHex(0xb0c2ca).lerp(new T.Color(0x30476b), level);
+  };
+  return { scene, course, world, kit, sun, update, escarpment, setQuality, portrait, darken };
 }
 
 export type Stage = Awaited<ReturnType<typeof createStage>>;
