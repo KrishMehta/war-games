@@ -29,6 +29,7 @@ class Game {
   private hud: Hud;
   private attempt = 0;
   private planned: Mode = 'lesson';
+  private checkpointed = false;
   private pending = 0;
   private selected = 0;
 
@@ -91,6 +92,7 @@ class Game {
       <h1 aria-label="War Games"><div class="title-over">${bladeArt}<span>War</span>${bladeArt}</div>
         <div class="title-main" data-title="GAMES">GAMES</div>${crestRule}</h1>
       <nav class="menu">${button('lesson', 'Begin', 'primary')}
+        ${this.journal.data.checkpoint ? button('continue', 'Continue story') : ''}
         ${button('brief', 'First exercise')}${button('free', 'Free flight')}</nav>
     </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>`);
   }
@@ -113,22 +115,30 @@ class Game {
         <p><strong>Find the egg.</strong> Feint at the three red watches. Two defenders will turn for the right one. Face it within 395 m and use <kbd>${call}</kbd>.</p>
         <p><kbd>${focus}</kbd> cycles the carrier and towers. Hold <kbd>${follow}</kbd> to steer toward your selection.</p>
       </div>
-      <p class="risk">Lose if the red bar fills, you crash, or three minutes expire.</p>
-      <nav class="menu">${button('launch', 'Take flight', 'primary')}${button('home', 'Back')}</nav>
+      <p class="risk">Lose if the red bar fills, you crash, a rider falls beyond reach or three minutes expire.</p>
+      <nav class="menu">${button('launch', 'Take flight', 'primary')}${button('contest', 'Alternate match')}${button('home', 'Back')}</nav>
     </section>`);
     this.sound.play('horn', -0.32, 80);
   }
 
   private async start(mode: Mode, retry = false) {
     this.planned = mode;
-    if (mode === 'match' && !retry) {
+    const data = this.journal.data;
+    if ((mode === 'match' || mode === 'contest') && !retry) {
       this.attempt = (this.journal.data.seed * 1664525 + 1013904223) >>> 0;
       if (this.attempt % 3 === this.journal.data.seed % 3) this.attempt++;
       this.journal.data.seed = this.attempt;
-      this.journal.data.checkpoint = 'match';
+      if (mode === 'match') {
+        data.checkpoint = 'match';
+        delete data.rescue;
+      }
       this.journal.save();
     }
-    const run = new Sortie(mode, this.view.land, 0, this.attempt, this.chime);
+    const resume = mode === 'match' && retry ? data.rescue : undefined;
+    const run = new Sortie(mode, this.view.land, ['free', 'contest'].includes(mode) ? data.rider : 0,
+      resume?.seed ?? this.attempt, this.chime);
+    if (resume) run.match?.restore(resume);
+    this.checkpointed = !!resume;
     this.show('loading', '<section class="page"><small>Fourth Wing</small><h2>Forming up</h2>' + crestRule + '</section>');
     const request = this.pending;
     try {
@@ -159,17 +169,21 @@ class Game {
     const r = this.run.result!;
     const s = this.run.match;
     this.sound.play(r.won ? 'victory' : 'loss');
-    if (s && r.won) {
+    if (s && r.won && !s.drill) {
       const data = this.journal.data;
-      data.victory = true;
+      if (s.story) {
+        data.victory = true;
+        delete data.rescue;
+        data.checkpoint = 'night';
+      }
       if (!data.best || data.best > s.time) data.best = s.time;
       this.journal.save();
     }
-    const recap = s ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
+    const recap = s && !s.drill ? `<div class="recap"><span><small>Time</small>${clock(s.time)}</span>
       <span><small>Handoffs</small>${s.passes}</span><span><small>Intercepts</small>${s.counters}</span></div>` : '';
     this.show('debrief', `<section class="page"><small>Flight report</small><h2>${r.title}</h2>${crestRule}
       <p>${r.event}</p><p>${r.detail}</p>${recap}<nav class="menu">${button('retry', 'Retry checkpoint')}
-      ${s ? button('launch', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
+      ${s && !s.drill ? button(s.story ? 'launch' : 'contest', 'New exercise') : ''}${button('home', 'Main menu')}</nav></section>`);
   }
 
   private choose(act: string) {
@@ -185,6 +199,12 @@ class Game {
       }
       case 'brief': return this.brief();
       case 'launch': return this.start('match');
+      case 'continue': {
+        const point = this.journal.data.checkpoint;
+        this.attempt = this.journal.data.seed;
+        return this.start(point === 'lesson' ? 'lesson' : 'match', true);
+      }
+      case 'contest': case 'rescue': return this.start(act);
       case 'lesson': case 'free': return this.start(act);
       case 'fullscreen': return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
       case 'pause': return this.pause();
@@ -233,6 +253,13 @@ class Game {
       while (this.debt >= STEP && !this.run.result) {
         this.debt -= STEP;
         this.run.tick(this.input.pilot);
+        const s = this.run.match;
+        if (!this.checkpointed && s?.story && s.rescue?.phase === 'attack') {
+          this.checkpointed = true;
+          this.journal.data.rescue = s.checkpoint();
+          this.journal.data.checkpoint = 'rescue';
+          this.journal.save();
+        }
       }
       this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced);
       if (this.run.result) this.results();
@@ -248,7 +275,7 @@ class Game {
     }
     this.sound.update(dt, { mood: this.screen === 'title' ? 'title' :
       this.run.result ? this.run.result.won ? 'victory' : 'grief' : this.run.match ? 'battle' : 'flight', paused: this.screen === 'pause',
-      speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
+      stopped: playing && !!this.run.match?.rescue?.stopped, speed: f.speed, bank: f.roll, power: f.power, phase: f.beat, airborne: (playing || this.screen === 'title') && (!launching || time > summit + 5.89) });
     requestAnimationFrame(this.frame);
   };
 }

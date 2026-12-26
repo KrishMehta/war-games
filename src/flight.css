@@ -43,3 +43,38 @@ kbd { display: inline-block; border: 1px solid #ebd8add1; color: #ffe6a9; border
   #air-keys button { min-height: 34px; }
   #call { max-width: 49vw; }
 }
+
+#hud[data-phase="still"] {
+  background: radial-gradient(ellipse,transparent 34%,#202d4f29 63%,#0e1e35c4 100%);
+  box-shadow: inset 0 0 2.3vw #f4c87463;
+}
+#sight { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) translateX(var(--drift)); width: 4em; aspect-ratio: 1; }
+#sight div { width: 100%; height: 100%; background: conic-gradient(#f6faff var(--charge),#34477375 0); border-radius: 50%; mask-image: radial-gradient(circle,transparent 61%,#000 63%,#000 66%,transparent 69%); }
+#sight i { position: absolute; top: 50%; left: 50%; width: 5px; height: 5px; transform: translate(-50%,-50%) rotate(45deg); background: #fff7c5; box-shadow: 0 0 15px 4px #b2e8ff; }
+#hud[data-phase]:not([data-phase=""]) #commands,
+#touch:where(:not([data-phase=""])) #air-keys button:where(:not([data-control="follow"])),
+#touch:is([data-phase="attack"],[data-phase="catch"],[data-phase="strike"]) > *,
+#touch:is([data-phase="fall"],[data-phase="still"]) #right-pad { display: none; }
+#touch[data-phase="fall"] #air-keys button[data-control="power"],
+#touch[data-phase="still"] #air-keys button[data-control="pass"],
+#touch[data-phase="approach"] #air-keys button[data-control="pass"],
+#touch[data-phase="approach"] #air-keys button[data-control="strike"],
+#touch[data-phase="channel"] #air-keys button[data-control="strike"] {
+  display: flex; color: var(--lit); border-color: var(--lit); min-height: 50px;
+}
+#touch:is([data-phase="fall"],[data-phase="still"]) #air-keys { bottom: var(--edge-y); }
+#touch[data-phase="fall"] #air-keys button[data-control="follow"] { display: none; }
+#touch:is([data-phase="fall"],[data-phase="still"]) #air-keys button { min-width: 70px; min-height: 56px; }
+#touch[data-phase="still"] #air-keys button[data-control="pass"] { order: 2; }
+#hud:is([data-phase="fall"],[data-phase="still"]) #marks:has(.blue) .mark span { color: #e7f3ff; }
+#hud:is([data-phase="attack"],[data-phase="catch"],[data-phase="strike"]) :is(.gauge,.top-left,#bearings) { display: none; }
+#hud:is([data-phase="attack"],[data-phase="catch"],[data-phase="strike"]) #call { bottom: calc(var(--edge-y) + .6em); font-size: 1.11em; }
+#hud:is([data-phase="fall"],[data-phase="still"]) #advice { color: var(--lit); font-size: 1.15em; }
+
+@media (max-height: 580px) and (orientation: landscape) {
+  [data-screen="debrief"] .page { width: 56vw; margin: auto auto auto 2vw; }
+  [data-screen="debrief"] .page h2 { font-size: clamp(19px, 5.7dvh, 28px); }
+  [data-screen="debrief"] .recap { font-size: 14px; gap: 1.34em; }
+  [data-screen="debrief"] .page p { font-size: 15px; }
+  [data-screen="debrief"] .page .menu { margin-top: 1dvh; }
+}

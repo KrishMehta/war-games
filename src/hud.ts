@@ -2,7 +2,8 @@ import { Vector3, type PerspectiveCamera } from 'three';
 
 import type { Controls } from './controls';
 import { icon } from './glyphs';
-import { clamp, wrap } from './sim/course';
+import { holdTime, type Rescue } from './sim/rescue';
+import { clamp } from './sim/course';
 import { distance, towers } from './sim/land';
 import { skills, type Match, type Marker } from './sim/match';
 import type { Sortie } from './sim/play';
@@ -40,6 +41,7 @@ export class Hud {
     this.marks = [];
     this.lastMarks = [];
     hud.dataset.mode = run.mode;
+    hud.dataset.phase = touch.dataset.phase = '';
     hud.innerHTML = `<div class="top-left"><span class="diamond">IV</span><div><small id="area"></small>
       <strong id="objective"></strong>
       <div id="pressure" hidden><i></i></div></div></div>
@@ -48,6 +50,7 @@ export class Hud {
       <div id="bearings"></div><div id="marks"></div>
       <div class="gauge"><small id="speed"></small><div><i></i></div><small id="height"></small></div>
       <div id="advice"></div><div id="call"></div><div id="commands"></div>
+      <div id="sight" hidden><div></div><i></i></div>
       <button class="skip" data-act="skip" ${run.mode === 'lesson' ? '' : 'hidden'}>Skip lesson ›</button>`;
     touch.innerHTML = `<div id="stick" data-control="stick"><i id="nub"></i></div>
       <div id="right-pad">${touchKey('brake', 'Brake')}${touchKey('dash', 'Surge')}</div>
@@ -70,7 +73,7 @@ export class Hud {
       const d = distance(f, m.point);
       if (d < 6.5 || (phone && m.color === 'pale' && !m.active && d > 400)) continue;
       marker.copy(m.point);
-      marker.y += d < 85 ? 5 : 12;
+      marker.y += m.name === 'Liam' ? 0.93 : d < 85 ? 5 : 12;
       marker.applyMatrix4(camera.matrixWorldInverse);
       const behind = marker.z > -0.01;
       const dx = marker.x / camera.aspect;
@@ -115,7 +118,76 @@ export class Hud {
     for (let i = count; i < this.marks.length; i++) this.marks[i].hidden = true;
   }
 
-  private match(m: Match) {
+  private incident(r: Rescue, inverted: boolean) {
+    const k = keys[this.input.device], phone = this.input.device === 'touch';
+    const [stop, take, strike] = phone ? ['Stop', 'Catch', 'Strike'] : [k.power, k.pass, k.strike];
+    const dive = inverted ? k.lift : k.dive;
+    let line = '', hint = '', title = '', score = '', timer = '';
+    const phase = r.phase;
+    switch (phase) {
+      case 'approach':
+        line = 'Deigh’s in trouble. Jack is closing on Liam!';
+        hint = 'Hold ' + k.follow + '   Reach the fight';
+        title = 'Fly to Liam';
+        timer = clock(32 - r.age);
+        break;
+      case 'attack':
+        line = r.age < 2.7 ? 'Violet   “He’s going to jump!”' : 'Andarna   “Call me. I can hold this moment.”';
+        title = 'An attack in the air';
+        break;
+      case 'fall':
+        line = 'Liam is falling!';
+        hint = phone ? 'Tap Stop to freeze time' : stop + '   Stop time';
+        title = 'Call Andarna';
+        timer = (4 - r.age).toFixed(1) + ' s';
+        break;
+      case 'still':
+        line = r.close ? 'Now! He’s just above you.' :
+          r.warning ? 'Too far. Get underneath him.' : 'Andarna   “I can’t hold it much longer.”';
+        hint = r.close ? phone ? 'Tap Catch' : take + '   Catch Liam' :
+          phone ? (inverted ? 'Pull back' : 'Push up') + ' to dive beneath him' : dive + '   Dive beneath Liam';
+        title = r.close ? 'Catch Liam' : 'Dive below him';
+        score = 'Time stopped';
+        timer = Math.max(0, holdTime - r.age).toFixed(1) + ' s';
+        break;
+      case 'catch':
+        line = 'Tairn   “I have him.”';
+        title = 'Liam is safe';
+        break;
+      case 'channel':
+        title = 'Channel lightning';
+        score = 'First strike';
+        timer = Math.round(r.charge * 100) + '%';
+        line = r.warning ? 'It’s slipping away. Hold the spire in sight.' :
+          r.ready ? 'Release the charge!' : 'Violet   “It’s in my hands. I can’t hold it.”';
+        hint = r.ready ? phone ? 'Tap Strike' : strike + '   Strike the spire' : 'Hold ' + k.follow + '   Face the signal spire';
+        break;
+      case 'strike':
+        title = 'The signal spire';
+        line = r.age < 2.57 ? '' : 'Violet   “Jack was still up there.”';
+        break;
+    }
+    write('egg', score);
+    write('timer', timer);
+    write('call', line);
+    write('course', title);
+    read('bearings').classList.toggle('tracking', r.close || r.ready);
+    read('call').classList.toggle('alert', r.warning);
+    read('sight').hidden = phase !== 'channel';
+    if (phase === 'channel') {
+      const drift = Math.sin(r.age * 6) * (1 - r.charge) * 2.2;
+      read('sight').style.setProperty('--charge', String(r.charge * 360) + 'deg');
+      read('sight').style.setProperty('--drift', drift + 'vw');
+    }
+    if (r.drill) {
+      write('area', 'Practice');
+      write('objective', 'Rescue');
+      read('pressure').hidden = true;
+    }
+    return hint;
+  }
+
+  private match(m: Match, inverted: boolean) {
     const phone = this.input.device === 'touch';
     const k = keys[this.input.device];
     const focused = m.targeting;
@@ -123,6 +195,16 @@ export class Hud {
     write('objective', m.holderName + (m.holder < 0 ? ' carry' : ' carries') + ' the flag');
     read('pressure').firstElementChild!.setAttribute('style', 'width:' + Math.round(m.danger * 100) + '%');
     read('pressure').classList.toggle('hot', m.hot);
+    const phase = m.rescue && !m.rescue.safe ? m.rescue.phase : '';
+    if (hud.dataset.phase !== phase) {
+      hud.dataset.phase = touch.dataset.phase = phase;
+      read('sight').hidden = true;
+      for (const [key, usual, rescue] of [['power', 'Power', 'Stop'], ['pass', 'Pass', 'Catch'], ['strike', 'Intercept', 'Strike']]) {
+        const el = touch.querySelector('[data-control="' + key + '"]');
+        if (el) el.textContent = phase && phase !== 'approach' ? rescue : usual;
+      }
+    }
+    if (phase) return this.incident(m.rescue!, inverted);
     write('egg', m.egg >= 0 ? 'Egg in flight' : m.signal < 0 ? 'Find the egg' : 'Strike en route');
     write('timer', clock(m.seconds));
     write('course', (phone ? '' : k.target + '   ') + focused + '   ·   ' + (phone ? 'Follow' : 'Hold ' + k.follow));
@@ -134,7 +216,7 @@ export class Hud {
     const hint = m.mark !== -1 && m.signal === -1 && !m.intel.has(m.mark) ?
       k.signal + '   Relay ' + towers[m.mark].name :
       canPass ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
-        m.hot && !m.cooldown ? k.strike + '   Intercept' :
+        m.hot && !m.cooldown ? phone ? 'Intercept the pursuit' : k.strike + '   Intercept' :
           m.signal === -1 && m.focus === -1 ? k.target + '   Change course' : '';
     const power = m.power ? m.power + 's' : skills[m.f.index][0];
     const strike = m.cooldown ? m.cooldown + 's' : 'Intercept';
@@ -160,7 +242,7 @@ export class Hud {
       this.lastPaint = run.time;
       let text = '';
       if (run.match) {
-        text = this.match(run.match);
+        text = this.match(run.match, inverted);
         this.lastMarks = run.match.markers();
       } else if (!launching) {
         const lesson = mode === 'lesson';
@@ -179,6 +261,6 @@ export class Hud {
       write('height', Math.max(0, Math.round(f.clearance)) + ' m  clear');
       hud.querySelector<HTMLElement>('.gauge i')!.style.width = 100 * f.effort + '%';
     }
-    if (this.lastMarks.length) this.markers(run, camera);
+    if (this.marks.length || this.lastMarks.length) this.markers(run, camera);
   }
 }

@@ -49,7 +49,9 @@ export class Mount {
       m.watch = stance.watch ?? m.watch;
     }
     animate(this.beast, m);
-    this.tack?.update(dt, p.roll, p.pitch, stance?.mount ?? 1, power);
+    if (this.tack && this.rider?.group.parent === this.tack.seat) {
+      this.tack.update(dt, p.roll, p.pitch, stance?.mount ?? 1, power);
+    }
   }
 
   fly(dt: number, p: Bird, t: number, camera: T.Camera, phase: number, power = 0.72) {

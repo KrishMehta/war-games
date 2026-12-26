@@ -1,3 +1,4 @@
+import type { Memory } from './sim/rescue';
 import { clamp } from './sim/course';
 import { presets } from './rider/pose';
 
@@ -15,6 +16,7 @@ export type Save = {
   arrived: boolean;
   endings: string[];
   checkpoint: string;
+  rescue?: Memory;
   seed: number;
   best: number;
 };
@@ -45,6 +47,15 @@ export class Journal {
       if (['lesson', 'match', 'night', 'choice', 'resson', 'eltuval'].includes(source.checkpoint)) {
         s.checkpoint = source.checkpoint;
       }
+      const m = source.rescue;
+      if (source.checkpoint === 'rescue' && m && Number.isInteger(m.seed) && Number.isFinite(m.time) && m.time >= 0 &&
+          m.time < 180 && Number.isInteger(m.holder) && m.holder >= -1 && m.holder < 3 &&
+          Number.isFinite(m.danger) && m.danger >= 0 && m.danger < 1 && Number.isInteger(m.passes) &&
+          Number.isInteger(m.counters) && Array.isArray(m.wing) && m.wing.length === 11 && m.wing.every((row: number[]) =>
+            Array.isArray(row) && row.length === 7 && row.every(x => Number.isFinite(x) && Math.abs(x) < 1300))) {
+        s.checkpoint = 'rescue';
+        s.rescue = m;
+      } else if (source.checkpoint === 'rescue') s.checkpoint = 'match';
       const opts = source.settings ?? {};
       for (const key of ['invert', 'reduced', 'muted'] as const) {
         if (typeof opts[key] === 'boolean') s.settings[key] = opts[key];

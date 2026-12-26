@@ -5,9 +5,10 @@ import { aim, type Command, type Flight, type Pilot } from './flight';
 import { bearing, distance, flat, Ground, towers, translate } from './land';
 import { follow, orbit, random, separate, spawn, steer, type Body } from './navigation';
 import type { Result } from './play';
+import { Rescue, spire, type Memory } from './rescue';
 
 export const duration = 180;
-export const spire = { x: 78, z: -185, y: 56, radius: 17, name: 'Signal spire' };
+export { spire };
 export const names: string[] = [...presets.map(p => p.name.split(' ')[0]), 'Kite', 'Rook', 'Flint', 'Nettle'];
 export const skills = [
   ['Twin bond', 'Tairn’s call scatters nearby pursuers. Andarna guards the rescue.'],
@@ -97,8 +98,12 @@ export class Match {
   mark = -1;
   notice: Notice | null = null;
   result: Result | null = null;
+  rescue?: Rescue;
+  private sent = 0;
+  private regroup = false;
 
-  constructor(readonly f: Flight, readonly land: Ground, seed: number, readonly chime: Chime = () => {}) {
+  constructor(readonly f: Flight, readonly land: Ground, readonly seed: number, readonly chime: Chime = () => {},
+    readonly story = false, readonly drill = false) {
     const rand = random(seed);
     this.hiding = (seed >>> 0) % 3;
     this.tactic = Math.floor(rand() * 3);
@@ -107,9 +112,45 @@ export class Match {
     this.escort = this.units.filter(u => u.role === 'escort');
     this.strike = this.units.filter(u => u.role === 'strike');
     this.rivals = this.units.filter(u => u.role === 'guard' || u.role === 'hunter');
-    land.obstacles = [...towers, spire];
+    land.obstacles = [...towers, { ...spire }];
     Object.assign(f, { x: 126, y: 112, z: 135, yaw: 0, clearance: 200 });
     this.say(this.holderName + '   “Stay on my wing. Take the flag when they close.”', 4.8);
+    if (drill) {
+      for (const u of this.units) u.visible = [4, 10].includes(u.index);
+      this.startRescue();
+    }
+  }
+
+  private startRescue() {
+    const jack = this.units.find(u => u.index === 4)!;
+    const liam = this.units.find(u => u.index === 10)!;
+    this.rescue = new Rescue(this.f, this.land, jack, liam, this.chime, this.drill);
+    this.focus = -1;
+    this.notice = null;
+  }
+
+  checkpoint(): Memory {
+    return { seed: this.seed, time: this.time, holder: this.holder, danger: this.danger, passes: this.passes,
+      counters: this.counters, wing: [this.f, ...this.units].map(u => [u.x, u.y, u.z, u.yaw, u.pitch, u.roll, u.speed]) };
+  }
+
+  restore(memory: Memory) {
+    const party = [this.f, ...this.units];
+    if (memory.wing.length !== party.length || this.seed !== memory.seed || !this.story) return;
+    for (let i = 0; i < party.length; i++) {
+      const [x, y, z, yaw, pitch, roll, speed] = memory.wing[i];
+      Object.assign(party[i], { x, y, z, yaw, pitch, roll, speed });
+    }
+    this.time = memory.time;
+    this.passes = memory.passes;
+    this.counters = memory.counters;
+    this.holder = memory.holder;
+    this.danger = memory.danger;
+    this.signal = this.hiding;
+    this.guardsBroke = true;
+    this.nextPass = this.time + 7;
+    this.startRescue();
+    this.rescue!.duel();
   }
 
   get carrier() { return this.holder < 0 ? this.f : this.escort[this.holder]; }
@@ -137,7 +178,7 @@ export class Match {
     if (this.guardsBroke && this.signal < 0 && this.mark === this.hiding) return 'Both guards are turning back.';
     if (this.notice) return this.notice.text;
     if (this.danger > 0.72) return 'The flag is exposed. Close on the carrier!';
-    if (this.egg >= 0) return 'Cover the flag until the egg is clear.';
+    if (this.egg >= 0) return this.story ? 'Protect the flag until the egg meets the formation.' : 'Cover the flag until the egg is clear.';
     if (this.signal >= 0) return this.search > 0 ? 'Searching ' + towers[this.signal].name + '…' : 'Strike squad inbound. Protect the flag.';
     if (this.holder === -1) return 'First Wing can see the cloth. Pass in formation.';
     if (this.lure > this.time) return 'Keep the chase away from the flag.';
@@ -147,6 +188,7 @@ export class Match {
   }
 
   markers(): Marker[] {
+    if (this.rescue && !this.rescue.safe) return this.rescue.markers();
     const out: Marker[] = [];
     if (this.holder >= 0) out.push({ point: this.carrier, name: this.holderName, color: 'gold', active: true });
     else {
@@ -271,6 +313,10 @@ export class Match {
 
   command(command: Command) {
     if (this.result) return;
+    const rescue = this.rescue;
+    if (rescue && !rescue.safe && (rescue.phase !== 'approach' || command !== 'pass' && command !== 'strike')) {
+      return rescue.command(command);
+    }
     if (command === 'target') {
       this.focus = (this.focus + 2) % 4 - 1;
       this.focusSince = this.time;
@@ -289,12 +335,14 @@ export class Match {
     if (this.mark < 0) return this.say('Face a visible watchtower within 395 m to signal it.');
     if (this.checked.has(this.mark)) return this.say('That watch has already been searched.');
     this.signal = this.mark;
+    this.sent = this.time;
     this.chime('signal');
     this.search = 0;
     this.say('Signal sent   ·   Strike squad turning for ' + towers[this.signal].name + '.', 4, true);
   }
 
   pilot(control: Pilot) {
+    if (this.rescue && !this.rescue.safe) return this.rescue.pilot(control);
     const f = this.f;
     if (!control.follow) return control;
     if (this.focus < 0) {
@@ -372,7 +420,7 @@ export class Match {
       u.intent = u.slot === leadSlot ? 'carry' : 'screen';
     }
     const lookout = this.units.find(u => u.role === 'lookout');
-    if (lookout) steer(lookout, orbit(lead, 105, 1.18 + t * 0.17, 21), dt, this.land, 31);
+    if (!this.rescue && lookout) steer(lookout, orbit(lead, 105, 1.18 + t * 0.17, 21), dt, this.land, 31);
     if (t < this.nextPass || this.holder < 0) return;
     const receiver = this.escort.filter(u => u !== this.carrier && distance(u, this.carrier) < 66 &&
       Math.abs(wrap(u.yaw - this.carrier.yaw)) < 1.08 && this.land.visible(this.carrier, u))
@@ -391,6 +439,7 @@ export class Match {
     const scan = this.scan <= t;
     if (scan) this.scan = t + 0.17;
     for (const u of this.rivals) {
+      if (u === this.rescue?.jack) continue;
       if (scan) u.located = this.sees(u);
       if (u.located) {
         u.lastSeen = t;
@@ -399,7 +448,8 @@ export class Match {
       const side = u.slot ? -1 : 1;
       const d = distance(u, c);
       let goal: Point, speed = 32;
-      const focus = this.guardsBroke && u.role === 'guard';
+      const counter = this.rescue?.safe && u.role === 'guard' && (u.slot === 0 || this.egg >= 0);
+      const focus = this.guardsBroke && u.role === 'guard' && !counter;
       if (u.staggered > t && !focus) {
         u.intent = 'break';
         goal = translate(c, c.yaw, -39, 115 * side, 28);
@@ -432,7 +482,9 @@ export class Match {
         goal = translate(u.memory, u.yaw, 20 * (t - u.lastSeen), side * 19);
       } else {
         u.intent = 'sweep';
-        goal = orbit({ x: 238, y: 134, z: -72 }, 184, t * 0.13 + side * 1.2 + (u.role === 'guard' ? 0 : 2.4), 6);
+        goal = counter ? translate(this.escort[0], this.escort[0].yaw, 57, side * 36, 9) :
+          orbit({ x: 238, y: 134, z: -72 }, 184, t * 0.13 + side * 1.2 + (u.role === 'guard' ? 0 : 2.4), 6);
+        if (counter) speed = 41;
       }
       steer(u, goal, dt, this.land, speed * (t < this.slow ? 0.54 : 1), 1.16);
     }
@@ -442,8 +494,10 @@ export class Match {
     }
     this.lastCount = contact;
     const protectedByPlayer = this.holder >= 0 && distance(this.f, c) < 87 && this.land.visible(this.f, c);
-    const perSecond = contact ? 0.034 + 0.012 * (contact - 1) : -0.013;
-    const protection = (protectedByPlayer ? 0.41 : 1) * (t < this.rally ? 0.15 : 1);
+    const pursuit = this.rescue?.safe ? 0.069 : 0.034;
+    const perSecond = contact ? pursuit + 0.012 * (contact - 1) : -0.013;
+    const relief = this.rescue && !this.rescue.safe ? 0.29 : 1;
+    const protection = (protectedByPlayer ? 0.41 : 1) * (t < this.rally ? 0.15 : relief);
     this.danger = clamp(this.danger + dt * (t < this.safeUntil ? -0.012 : perSecond * protection));
     if (this.danger >= 1) this.result = { won: false, title: 'Flag captured',
       event: 'First Wing boxed in ' + (this.holder < 0 ? 'your dragon' : this.holderName) + ' at ' + Math.floor(t) + ' s.',
@@ -470,12 +524,19 @@ export class Match {
     const courier = this.eggCarrier;
     if (!target) return;
     if (courier) {
-      if (this.time - this.takenAt > 3.5 && flat(courier, target) > 91 && !this.result) {
+      const home = !this.story || (distance(courier, this.carrier) < 110 && this.land.visible(courier, this.carrier));
+      if (this.time - this.takenAt > 3.5 && flat(courier, target) > 91 && home && !this.result) {
         this.result = { won: true, title: 'Fourth Wing prevails',
-          event: names[courier.index] + ' cleared ' + target.name + ' with the crystal egg. ' +
+          event: names[courier.index] + (this.story ? ' brought the crystal egg back from ' + target.name + '. ' :
+            ' cleared ' + target.name + ' with the crystal egg. ') +
             (this.holder === -1 ? 'You held the flag.' : this.holderName + ' kept the flag.'),
-          detail: 'Both objectives are secure. Fourth Wing takes the field.' };
+          detail: this.story ? 'Liam is alive. Jack disappeared under the stone. The cheers sound far away.' :
+            'Both objectives are secure. Fourth Wing takes the field.' };
       }
+      return;
+    }
+    if (this.story && this.signal === this.hiding && !this.rescue?.safe) {
+      if (!this.rescue && t > this.sent + 2.85) this.startRescue();
       return;
     }
     const near = this.strike.filter(u => distance(u, target) < 88 && this.land.visible(u, target, 18));
@@ -493,11 +554,13 @@ export class Match {
     this.egg = near[0].slot;
     this.takenAt = this.time;
     this.chime('egg', near[0]);
-    this.say(names[near[0].index] + ' has the egg. Hold the flag until they clear the tower.', 5, true);
+    this.say(names[near[0].index] + (this.story ? '   “I have the egg. Keep the flag moving!”' :
+      ' has the egg. Hold the flag until they clear the tower.'), 5, true);
   }
 
   tick(dt: number) {
     if (this.result) return;
+    if (this.drill || dt === 0) return;
     this.time += dt;
     if (this.notice && this.notice.until <= this.time) this.notice = null;
     this.scout(dt);
@@ -505,9 +568,14 @@ export class Match {
     this.pursuit(dt);
     if (this.result) return;
     this.raid(dt);
+    if (this.rescue?.safe && !this.regroup) {
+      this.regroup = true;
+      this.say('The guards are turning on our flag. Rejoin the formation!', 3.4, true);
+      this.chime('danger', this.carrier);
+    }
     for (let i = 0; i < this.units.length; i++) {
       const u = this.units[i];
-      if (!u.visible) continue;
+      if (!u.visible || u === this.rescue?.liam || u === this.rescue?.jack) continue;
       for (let j = 0; j < i; j++) {
         const other = this.units[j];
         if (other.visible) separate(u, other, dt, this.land, u.slot ? 1 : -1);

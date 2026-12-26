@@ -1,4 +1,3 @@
-import type { Cue } from '../audio';
 import { landing } from '../scene/field';
 import { Match, type Chime } from './match';
 import { bondFor } from '../drake/bonds';
@@ -6,7 +5,7 @@ import { clamp, ease, mix, PI } from './course';
 import { advance, flight, STEP, type Pilot, type Command } from './flight';
 import { Ground, translate } from './land';
 
-export type Mode = 'title' | 'lesson' | 'free' | 'match';
+export type Mode = 'title' | 'lesson' | 'free' | 'match' | 'contest' | 'rescue';
 export type Result = { won: boolean; title: string; detail: string; event: string };
 export const summit = 2.38;
 export const mountTime = 0.38;
@@ -24,9 +23,11 @@ export class Sortie {
   companion = { ...this.f };
 
   constructor(readonly mode: Mode, readonly land: Ground, index = 0, readonly seed = 1, readonly chime: Chime = () => {}) {
-    this.f = flight(mode === 'lesson' ? 0 : index);
+    this.f = flight(['lesson', 'match', 'rescue'].includes(mode) ? 0 : index);
     land.obstacles = [];
-    if (mode === 'match') this.match = new Match(this.f, land, seed, chime);
+    if (mode === 'match' || mode === 'contest' || mode === 'rescue') {
+      this.match = new Match(this.f, land, seed, chime, mode === 'match', mode === 'rescue');
+    }
     if (mode === 'lesson') {
       this.f = flight(0, landing, PI);
       this.f.y += 3.38 * bondFor(0)[0].scale;
@@ -40,7 +41,7 @@ export class Sortie {
   get mount() { return clamp((this.time - summit - mountTime) / 3.8); }
 
   private positionCompanion(dt: number) {
-    const f = this.f, t = this.time - summit;
+    const f = this.f, t = this.clock - summit;
     const catchUp = this.launching ? ease((t - 5.3) / 3) : 1;
     const a = translate(f, f.yaw, 14 + Math.cos(t * 0.49) * 3, 12.1 + Math.sin(t * 0.41) * 3, 4 + Math.sin(t * 1.17));
     const w = dt ? 1 - Math.exp(-dt * 3.3) : 1;
@@ -55,7 +56,7 @@ export class Sortie {
   }
 
   private launch(dt: number) {
-    const f = this.f, t = this.time - summit;
+    const f = this.f, t = this.clock - summit;
     const rise = ease((t - 4.88) / 0.91);
     const bank = ease((t - 5.7) / 3.5);
     f.pitch = 0.32 * rise - 0.38 * bank;
@@ -77,7 +78,9 @@ export class Sortie {
   tick(input: Pilot) {
     if (this.result) return;
     this.time += STEP;
-    this.clock += STEP;
+    const rescue = this.match?.rescue;
+    const dt = STEP * (rescue?.worldRate ?? 1);
+    this.clock += dt;
     const f = this.f;
     if (this.mode === 'title') {
       const t = this.time;
@@ -91,14 +94,16 @@ export class Sortie {
       f.power = 0.13 + 0.48 * ease(Math.cos(0.55 * t));
     } else if (this.launching) this.launch(STEP);
     else {
-      if (advance(f, this.match?.pilot(input) ?? input, this.land) === 'impact') {
+      if ((!rescue || rescue.airborne) && advance(f, this.match?.pilot(input) ?? input, this.land) === 'impact') {
         this.result = { won: false, title: 'Ground strike', event: 'The dive ran out of room.',
           detail: 'Pull up earlier. Brake before a steep turn and give the wings time to open.' };
         return;
       }
       if (this.match) {
-        this.match.tick(STEP);
-        this.result = this.match.result;
+        rescue?.tick(STEP, input);
+        if (rescue && !rescue.airborne) f.clearance = f.y - this.land.top(f.x, f.z, 2.1);
+        this.match.tick(dt);
+        this.result = rescue?.result ?? this.match.result;
       }
       if (this.mode === 'lesson') {
         const task = [Math.abs(f.roll) > 0.36, f.pitch < -0.28, f.pitch > 0.23, input.dash][this.goal];
@@ -109,6 +114,6 @@ export class Sortie {
         }
       }
     }
-    this.positionCompanion(STEP);
+    if (dt) this.positionCompanion(dt);
   }
 }

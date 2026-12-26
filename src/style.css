@@ -262,7 +262,7 @@ h1 {
   .page { overflow-y: auto; padding: 2dvh 3vw; width: 77vw; margin: auto; scrollbar-color: #caaf7988 transparent; }
   .orders .crest-rule { display: none; }
   .orders p { margin: .47em auto; line-height: 1.15; max-width: 42em; }
-  .orders .menu { flex-direction: row; gap: 12vw; }
+  .orders .menu { flex-direction: row; gap: 4vw; }
   .orders .menu button::before { width: 18em; }
   [data-screen="brief"] #menu { background: #060b12cf; }
 }

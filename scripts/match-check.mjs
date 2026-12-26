@@ -6,14 +6,14 @@ export async function untilFlying(page) {
   await page.locator('body[data-screen="flight"]').waitFor({ state: 'attached', timeout: 30000 });
 }
 
-export async function relay(game, start = 'brief') {
+export async function relay(game, start = 'brief', launch = 'launch') {
   const { advance, page, click, shot } = game;
   const button = key => page.keyboard.press(key);
   const has = id => page.locator('#' + id).innerText();
   if (start) {
     await click(start);
     await shot('orders');
-    await click('launch');
+    await click(launch);
   }
   await untilFlying(page);
   await page.keyboard.down('g');
@@ -48,7 +48,7 @@ async function match() {
   const { go, advance, screen, page, shot, errors, close } = game;
   try {
     await go();
-    await relay(game);
+    await relay(game, 'brief', 'contest');
     await advance(1700, 10);
     assert.match(await page.locator('#egg').innerText(), /egg in flight/i);
     await shot('egg');

@@ -113,8 +113,8 @@ export class Chase {
     this.set(eye, target, 53);
   }
 
-  frame(centre: T.Vector3, from: T.Vector3, shift: number) {
-    this.set(from, centre, 41, 0, shift);
+  frame(centre: T.Vector3, from: T.Vector3, shift: number, fov = 41) {
+    this.set(from, centre, fov, 0, shift);
   }
 
   orbit(p: Point, angle: number, pitch: number, distance: number, shift: number, fov = 43) {

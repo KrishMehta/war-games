@@ -120,12 +120,12 @@ export class Fall {
     this.settled = this.pieces.every(part => part.resting);
   }
 
-  dust(t: number, air: Air) {
+  dust(t: number, air: Air, brightness: number) {
     if (t > 10.2) return;
     const p = this.site;
     const rand = random(624);
     if (t < 0.58) {
-      const pulse = (1 - t / 0.58) ** 2;
+      const pulse = brightness * (1 - t / 0.58) ** 2;
       air.motes.put(p.x, p.y + 1.5, p.z, 78, 68, 0.93 * pulse, 34, 2.9, 4.9, 8);
     }
     // A bright spray on the initial break, then a separate wave of dust
@@ -137,7 +137,7 @@ export class Fall {
         const size = 0.34 + d * 2.3;
         const r = 2 + (13 + 17 * s) * t;
         air.motes.put(p.x + sin * r, p.y - d * 7 + (12 * b - 3 - 5 * t) * t, p.z + cos * r,
-          size, size, clamp(1.54 - t * (1 + d)), i, 5.7, 1.53 + 4 * b, 0.43 + 5 * b ** 4);
+          size, size, Math.sqrt(brightness) * clamp(1.54 - t * (1 + d)), i, 5.7, 1.53 + 4 * b, 0.43 + 5 * b ** 4);
       }
       const later = i % 3 !== 0;
       const time = t - (later ? 1.53 + 1.17 * s : 0.025 + s * 0.8);

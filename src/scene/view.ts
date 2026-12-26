@@ -5,6 +5,8 @@ import { ease, PI } from '../sim/course';
 import { summit, downstroke, type Sortie } from '../sim/play';
 import { translate } from '../sim/land';
 import { Air } from './air';
+import { Lightning } from './bolt';
+import { Incident } from './incident';
 import { spire } from '../sim/match';
 import { Keeps, crystalEgg } from './keeps';
 import { Signals } from './pennants';
@@ -19,6 +21,8 @@ export class View {
   readonly lens = new Chase();
   readonly grade: Grade;
   readonly air: Air;
+  readonly lightning: Lightning;
+  private incident: Incident;
   readonly signals: Signals;
   private keeps?: Keeps;
   private egg = crystalEgg();
@@ -46,6 +50,8 @@ export class View {
     private quality: number, setting: string) {
     this.policy = setting;
     this.grade = new Grade(renderer);
+    this.lightning = new Lightning(stage.scene);
+    this.incident = new Incident(stage.scene);
     this.signals = new Signals(stage.scene);
     this.air = new Air(stage.scene, stage.world.flow, stage.course.braziers);
     this.rigging = new Rigging(this.rig, stage.kit);
@@ -103,6 +109,8 @@ export class View {
   render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean) {
     const { stage, lens, flock } = this;
     const { f, clock } = run;
+    const rescue = run.match?.rescue;
+    const worldDt = dt * (rescue?.worldRate ?? 1);
     const t = run.launching ? run.time - summit : run.time;
     const title = run.mode === 'title';
     const start = run.launching;
@@ -133,7 +141,7 @@ export class View {
         bird.pose(dt, run.companion, t, t * 6.58 - 2.23, 0.91, {
           fly: ease((t - 4) / 1.1), mount: 1, impact: 0.38 * ease((t - 3.7) / 0.64) * (1 - ease((t - 4.3) / 0.43))
         });
-      } else flock.wingman(-1, dt, run.companion, t, camera);
+      } else flock.wingman(-1, worldDt, run.companion, clock, camera);
     }
     if (title) {
       for (const [i, index] of [8, 1, 10].entries()) {
@@ -147,9 +155,8 @@ export class View {
     if (this.keeps) this.keeps.root.visible = !!run.match;
     if (run.match) {
       this.keeps ??= new Keeps(stage, this.land, spire);
-      this.keeps.update(clock, camera, -1, 0, this.air);
       for (const u of run.match.units) {
-        if (u.visible) flock.wingman(u.index, dt, u, run.match.time, camera);
+        if (u.visible) flock.wingman(u.index, worldDt, u, run.match.time, camera);
       }
       const courier = run.match.eggCarrier;
       if (courier) {
@@ -159,7 +166,11 @@ export class View {
         this.egg.rotation.set(-0.29, clock * 0.16, 0.34);
       }
     }
-    this.signals.update(flock, run.match);
+    this.incident.update(rescue, worldDt, lens, flock, reduced);
+    const age = rescue?.impact ?? -1;
+    this.keeps?.update(clock, camera, age >= 0 ? 3 : -1, Math.max(0, age), this.air, reduced);
+    this.lightning.update(age, spire, camera, reduced, true, rescue?.origin);
+    this.signals.update(flock, run.match?.drill ? undefined : run.match);
     if (run.result && run.match && (run.match.eggCarrier || run.result.title === 'Flag captured')) {
       const victory = run.result.won;
       const subject = victory ? run.match.eggCarrier! : run.match.carrier;
@@ -172,7 +183,7 @@ export class View {
     const nearWall = Math.hypot(f.x, f.z + 28) < 365 && !this.land.frontier;
     stage.course.root.visible = this.rig.visible = nearWall;
     if (nearWall) this.rigging.update(clock, camera, f);
-    stage.update(dt, clock, camera, f, 1.3 + 0.45 * Math.sin(clock * 0.65));
+    stage.update(worldDt, clock, camera, f, 1.3 + 0.45 * Math.sin(clock * 0.65));
     this.air.draw(clock, camera, this.quality, start ? t - downstroke : -1, this.land.frontier);
     this.grade.render(stage.scene, camera, this.quality);
   }

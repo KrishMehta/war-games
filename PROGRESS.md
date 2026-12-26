@@ -15,3 +15,9 @@ The supplied summit now leads into the mount and a free bank over the original c
 The two squads now fly independently. The red pennants, relay calls and interception controls work from the opening formation through the return of the egg. Run `node scripts/match-check.mjs` after building to play a win, a loss and two retries in Chrome. The story rescue comes next.
 
 The original score and flight effects are documented in [SOUND.md](SOUND.md). The mixer starts on a user gesture and defers the sound files until needed.
+
+## Rescue
+
+Story mode saves the attacking formation. Resume it from Continue story, call Andarna, dive under Liam, catch him and align a separate lightning strike. The courier must still reach the moving flag. The standalone alternate match retains the original clear-the-watch rule.
+
+The keyboard and landscape touch runs in `node scripts/rescue-check.mjs` and `node scripts/rescue-check.mjs --phone` cover a missed rescue, retry, refresh, successful dive, strike and return. The next story checkpoint is the night alarm.

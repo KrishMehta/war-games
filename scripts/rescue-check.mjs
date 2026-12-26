@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+
+import { browserGame } from './browser.mjs';
+import { touchControls, waitFor } from './controls.mjs';
+import { relay, untilFlying } from './match-check.mjs';
+
+const phone = process.argv.includes('--phone');
+const game = await browserGame({ phone, url: process.env.URL, out: '.work/' + (phone ? 'story-touch' : 'story') });
+const { page, go, click, advance, shot, screen, close, errors } = game;
+const key = page.keyboard;
+const touch = phone && await touchControls(page);
+const press = (name, code) => touch ? touch.tap(name) : key.press(code);
+const wait = (text, ticks, stride) => waitFor(game, text, ticks, stride);
+const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('war-games.v1')));
+
+try {
+  await go();
+  if (touch) {
+    await click('brief');
+    await shot('orders');
+    await click('launch');
+    await untilFlying(page);
+    await advance(121);
+    await touch.down('follow');
+    await advance(150);
+    await touch.tap('pass');
+    await advance(340);
+    await touch.tap('strike');
+    await touch.tap('target');
+    await advance(17);
+    await touch.tap('pass');
+    await wait('pennants just turned');
+    await shot('feint');
+    await touch.tap('signal');
+    for (let j = 0; j < 3; j++) await touch.tap('target');
+  } else await relay(game);
+  await wait('flight attack');
+  if (touch) await touch.up('follow');
+  else await key.up('g');
+  await advance(168);
+  await shot('leap');
+  const save = await read();
+  assert.equal(save.checkpoint, 'rescue');
+  assert.equal(save.rescue.passes, 2);
+
+  await advance(1070, 10);
+  assert.equal(await screen(), 'debrief');
+  assert.match(await page.locator('#menu').innerText(), /liam fell/i);
+  await shot('failed');
+  await click('retry');
+  await untilFlying(page);
+  await advance(43);
+  assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'attack');
+
+  await go(true);
+  assert.deepEqual((await read()).rescue, save.rescue);
+  await click('continue');
+  await untilFlying(page);
+  await wait('flight fall');
+  await advance(130);
+  await shot('fall');
+  await press('power', 't');
+  await advance(54);
+  await shot('stop');
+  if (touch) await touch.down('stick', 0, -0.47);
+  else await key.down('w');
+  await advance(96);
+  await shot('dive');
+  await wait('Catch Liam', 480, 9);
+  await shot('reach');
+  await press('pass', 'e');
+  if (touch) await touch.up('stick');
+  else await key.up('w');
+  await advance(250);
+  await shot('catch');
+  await wait('flight channel');
+  if (touch) await touch.down('follow');
+  else await key.down('g');
+  await wait('Release the charge', 800, 9);
+  await shot('charge');
+  await press('strike', 'Space');
+  if (touch) await touch.up('follow');
+  await advance(94);
+  await shot('spire');
+  await advance(41);
+  await shot('lightning');
+  await advance(213);
+  await shot('collapse');
+  await advance(402);
+  assert.equal(await screen(), 'flight');
+  if (touch) await touch.down('follow');
+  await wait('EGG IN FLIGHT');
+  await shot('escape');
+  await wait('debrief');
+  await shot('report');
+  const data = await read();
+  assert.ok(data.victory && !data.rescue);
+  assert.equal(data.checkpoint, 'night');
+  assert.deepEqual(errors, []);
+  console.log(phone ? 'Touch' : 'Keyboard', 'failed rescue, retry, reload, dive, catch, bolt, separate egg return and victory passed');
+} finally {
+  await close();
+}
