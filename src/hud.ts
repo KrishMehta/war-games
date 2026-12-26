@@ -396,9 +396,11 @@ export class Hud {
     read('call').classList.toggle('alert', m.danger > 0.72 && !m.notice);
     const canPass = m.ready;
     const looking = m.mark !== -1 && m.signal === -1 && !m.intel.has(m.mark);
+    // The nose still points at the old watch for a moment after Focus.
+    // Only ask for a course change while that watch remains selected.
     const hint = looking && m.guardsBroke && m.feints[m.mark] ?
       k.signal + '   Relay ' + towers[m.mark].name :
-      looking && m.focus !== -1 ? m.feints[m.mark] ? k.target + '   Change watch' : 'Draw closer. Watch the guards.' :
+      looking && m.focus === m.mark ? m.feints[m.mark] ? k.target + '   Change watch' : 'Draw closer. Watch the guards.' :
       canPass ? k.pass + (m.holder < 0 ? '   Pass the flag' : '   Take the flag') :
         m.retrieval ? k.power + '   Retrieve the flag' :
         m.hot && !m.cooldown ? phone ? 'Intercept the pursuit' : k.strike + '   Intercept' :

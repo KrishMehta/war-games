@@ -15,7 +15,7 @@ Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome 
 | Script | Coverage |
 | --- | --- |
 | `flight-check` | Summit, climb, dive, pause and surge |
-| `match-check` | Exchange, interception, feint, signal, win, capture and retry |
+| `match-check` | Exchange, interception, all three hiding places, capture and retry |
 | `rescue-check` | Failed rescue, saved retry, dive, catch, charge, collapse and egg return |
 | `border-check` | Night orders, wards, fliers, empty outpost, Eltuval and replay |
 | `battle-check` | Loss and victory at Resson, guided strike and evacuation |
@@ -26,6 +26,10 @@ Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome 
 | `recovery-check` | Broken transfers, retry, blocked storage and Gauntlet save isolation |
 | `smoke` | Real-time reload, handoff, output audio, pause and saved match. Also supports `--webkit` and `--firefox` with installed Playwright browsers |
 | `measure` | Unmodified frame intervals on desktop and a landscape touch viewport. Writes JSON under `.work/perf/` |
+
+## Production
+
+The separate game project serves `https://krishvmehta-war-games.vercel.app/war-games`. Router commit `66b0c7b` forwards the unlisted [public route](https://krishvmehta.com/war-games). Both page forms returned HTTP 200. The first release matched all 71 assets, all 48 baseline routes, the 18 extra legacy checks and both homepage captures. A replay test now follows the visible clues through all three hiding places.
 
 ## Release Order
 
