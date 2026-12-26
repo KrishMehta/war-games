@@ -1,4 +1,4 @@
-import { clamp, mix, type Point } from './course';
+import { clamp, mix, TAU, type Point } from './course';
 
 export const town: Point = { x: 124, y: -72, z: -203 };
 export const mine: Point = { x: 20, y: -72, z: -211 };
@@ -21,26 +21,52 @@ export const terraces: Plan[][] = [
 
 const route: Plan[] = [[213,-230],[204,-224],[188,-218],[178,-210],[168,-204],[155,-202],
   [143,-204],[127,-209],[110,-211],[90,-211],[55,-211],[39,-211],[20,-211]];
-const steps = [0];
-for (let i = 1; i < route.length; i++) {
-  steps.push(steps[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]));
-}
-export const roadLength = steps[steps.length - 1];
 
-// Arc-length stations along the paving. The road mesh and every evacuee
-// follow the same curved centreline, even when the frame rate changes.
+// Sample the bends once, then travel by arc length. Short and long spans
+// meet on the town square and should never change a runner's stride.
+const stations = [{ x: route[0][0], z: route[0][1], s: 0 }];
+for (let i = 1; i < route.length; i++) {
+  for (let k = 1; k <= 12; k++) {
+    const t = k / 12;
+    const axis = (j: 0 | 1) => {
+      const a = route[Math.max(0, i - 2)][j], b = route[i - 1][j], c = route[i][j];
+      const d = route[Math.min(route.length - 1, i + 1)][j];
+      return mix(b, c, t*t*(3-2*t)) + .5*t*(1-t)*((1-t)*(c-a) - t*(d-b));
+    };
+    const x = axis(0), z = axis(1), p = stations[stations.length - 1];
+    stations.push({ x, z, s: p.s + Math.hypot(x - p.x, z - p.z) });
+  }
+}
+export const roadLength = stations[stations.length - 1].s;
+
 export function escape(u: number): Point {
   const at = clamp(u) * roadLength;
-  let i = 1;
-  while (i < steps.length - 1 && steps[i] < at) i++;
-  const t = (at - steps[i - 1]) / (steps[i] - steps[i - 1]);
-  const axis = (k: 0 | 1) => {
-    const a = route[Math.max(0, i - 2)][k], b = route[i - 1][k], c = route[i][k];
-    const d = route[Math.min(route.length - 1, i + 1)][k];
-    return mix(b, c, t*t*(3-2*t)) + .5*t*(1-t)*((1-t)*(c-a) - t*(d-b));
-  };
-  return { x: axis(0), y: town.y, z: axis(1) };
+  let lo = 0, hi = stations.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (stations[m].s < at) lo = m;
+    else hi = m;
+  }
+  const a = stations[lo], b = stations[hi], f = (at - a.s) / (b.s - a.s);
+  return { x: mix(a.x, b.x, f), y: town.y, z: mix(a.z, b.z, f) };
 }
+
+export const streetlights: Plan[] = [];
+for (let i = 0; i <= 13; i++) {
+  const u = i/13, p = escape(u);
+  const a = escape(u-.01), b = escape(u+.01);
+  const dx = b.x-a.x, dz = b.z-a.z, l = Math.hypot(dx,dz);
+  for (const s of [-1,1]) {
+    if (i%3 !== 0 && i<9 && (s>0)===!!(i%2)) continue;
+    streetlights.push([p.x + s*dz*5.1/l, p.z - s*dx*5.1/l]);
+  }
+}
+
+export const carts: Plan[] = [[27,-206.88],[31,-215.12]];
+export const stalls = [
+  [126,-219,.08,0x9e4134], [133,-219,-.11,0x455450], [126,-199,Math.PI,0x536475],
+  [213,-222,Math.PI-.16,0x415e58], [184,-209,Math.PI-.17,0xb48643]
+];
 
 export type House = {
   x: number; z: number; width: number; depth: number; eaves: number; pitch: number; yaw: number;
@@ -75,54 +101,158 @@ export const houses: House[] = lots.map(([x, z, width, depth], i) => {
 export const mineRidge: Plan[] = [[-15,-225],[-9,-241],[1,-248],[13,-247],[19,-234],
   [17,-216],[17,-206],[19,-189],[11,-180],[-2,-191],[-13,-202]];
 
-const west = -44, north = -304, width = 315, height = 187;
+// Heights in the settlement plans are relative to the paving. The tunnel
+// starts under the eastern edge of the rock, between the two parallel cuts.
+type Rock = [number, number, number];
+export function ridgeWall() {
+  const wall: Rock[][] = [];
+  for (let i = 0; i < mineRidge.length; i++) {
+    const [x,z] = mineRidge[i], [u,v] = mineRidge[(i+1) % mineRidge.length];
+    const n = i === 5 ? 1 : Math.ceil(Math.hypot(x-u, z-v) / 2.88);
+    for (let j = 0; j < n; j++) {
+      const rimX = mix(x,u,j/n), rimZ = mix(z,v,j/n);
+      const column: Rock[] = [[rimX,-.21,rimZ],[rimX,10.13,rimZ]];
+      for (let k = 1; k <= 12; k++) {
+        const t = k/12, r = 1 - t**1.54;
+        const cut = Math.sin(.39*rimZ + .62*rimX + .53*k) * Math.sin(t*Math.PI);
+        const a = mix(-1,rimX,r) + 1.34*cut;
+        const b = mix(-214,rimZ,1-t**2.6) + cut;
+        const peak = 27 + 15*Math.exp(-.004*(b+225)**2) + 8*Math.exp(-.008*(b+196)**2);
+        const seam = 2.12*Math.cos(b*.68+a*.21) + 1.68*Math.sin(a*.9-b*.47);
+        column.push([a, mix(10.18,peak+seam,t) + 1.98*cut, b]);
+      }
+      wall.push(column);
+    }
+  }
+  return wall;
+}
+
+// Smaller crags step down to the river and carry shelves of pines.
+// Each tuple gives the centre, radii of the base and crown elevation.
+export const spurs: [number, number, number, number, number][] = [
+  [-18,-213,17,25,-13],[-7,-254,22,15,-27],[17,-259,17,17,-7],
+  [59,-248,16,14,-18],[38,-169,21,17,-13],[12,-169,16,16,-26],
+  [109,-259,19,17,-14],[145,-279,23,16,-21],[160,-278,15,14,-8],
+  [212,-262,20,17,-18],[237,-239,19,21,-11],[244,-213,19,24,-28],
+  [240,-185,18,22,-17],[218,-154,25,17,-34],[194,-146,17,17,-11],
+  [148,-144,23,18,-9],[132,-149,18,19,-15],[104,-168,14,18,-27],
+  [92,-192,14,13,-14]
+];
+
+export function ledges() {
+  return spurs.map(([x,z,w,d,h]) => {
+    const wall = Array.from({ length: 14 }, (_,i) => {
+      const a = TAU*(i+.22*Math.sin(z+i))/14;
+      const spur = 1+.105*Math.sin(x+3*a)+.066*Math.cos(z+5*a);
+      const rows: Rock[] = [[x,h+.51,z]];
+      for (const r of [.32,.46,.52,.67,.75,.91,1,1.18]) {
+        const split = Math.cos(x+.33*z+i*2.39+33*r);
+        const offset = r*spur*(1+.037*split);
+        const crest = h - Math.max(0,r*r-.16)*121;
+        const y = r>1 ? -224 : crest + split*(r<.4 ? .81 : 3.14);
+        rows.push([x+w*Math.cos(a)*offset, y, z+d*Math.sin(a)*offset]);
+      }
+      return rows;
+    });
+    const pines = Array.from({ length: 5 }, (_,i) => {
+      const a = x+TAU*i*.2, r = .16+.106*Math.sin(z+i*3.57);
+      return { x:x+r*w*Math.sin(a), y:h-.38, z:z+r*d*Math.cos(a), height:7.15+3.31*Math.sin(i*2.68+x) };
+    });
+    return { wall, pines };
+  });
+}
+
+const west = -44, north = -304, width = 320, height = 192;
 let survey: Float32Array | undefined;
 
-// The physical survey uses one-metre cells. It is generated from the same
-// footprints and heights as the artwork and can run without a WebGL context.
+// Rasterize onto one-metre cells once. Both camera sweeps and line-of-sight
+// tests can then use constant-time lookups without any WebGL dependency.
 function buildSurvey() {
   const grid = new Float32Array(width * height).fill(-Infinity);
   const tile = (x: number, z: number, y: number) => {
     const i = (z - north) * width + x - west;
-    grid[i] = Math.max(grid[i], y);
+    grid[i] = Math.max(grid[i], town.y + y);
+  };
+  const triangle = ([x,y,z]: Rock, b: Rock, c: Rock) => {
+    const dx = b[0]-x, dz = b[2]-z, ex = c[0]-x, ez = c[2]-z;
+    const det = dx*ez - dz*ex;
+    if (Math.abs(det) < 1e-6) return;
+    const left = Math.ceil(Math.min(x,b[0],c[0])), right = Math.floor(Math.max(x,b[0],c[0]));
+    const low = Math.ceil(Math.min(z,b[2],c[2])), high = Math.floor(Math.max(z,b[2],c[2]));
+    for (let j = low; j <= high; j++) for (let i = left; i <= right; i++) {
+      const u = ((i-x)*ez - (j-z)*ex) / det, v = ((j-z)*dx - (i-x)*dz) / det;
+      if (u>=-.0001 && v>=-.0001 && u+v<=1.0001) tile(i,j,y + u*(b[1]-y) + v*(c[1]-y));
+    }
   };
   for (const outline of terraces) {
-    const minX = Math.min(...outline.map(p => p[0])) - 19, maxX = Math.max(...outline.map(p => p[0])) + 19;
-    const minZ = Math.min(...outline.map(p => p[1])) - 19, maxZ = Math.max(...outline.map(p => p[1])) + 19;
-    for (let z = minZ; z <= maxZ; z++) for (let x = minX; x <= maxX; x++) {
-      let distance = Infinity, inside = false;
-      for (let i = 0; i < outline.length; i++) {
-        const [a, b] = outline[i], [c, d] = outline[(i + 1) % outline.length];
-        const dx = c - a, dz = d - b;
-        const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz));
-        const sq = (x - a - t * dx) ** 2 + (z - b - t * dz) ** 2;
-        distance = Math.min(distance, sq);
-        if ((b > z) !== (d > z) && x < a + (z - b) * dx / dz) inside = !inside;
+    const centre: Rock = outline === terraces[0] ? [168,0,-207] : [22,0,-212];
+    for (let i = 0; i < outline.length; i++) {
+      const [a,b] = outline[i], [c,d] = outline[(i+1) % outline.length];
+      triangle([a,0,b],[c,0,d],centre);
+      const dx = c-a, dz = d-b, dd = dx*dx+dz*dz;
+      for (let z = Math.min(b,d)-18; z <= Math.max(b,d)+18; z++) {
+        for (let x = Math.min(a,c)-18; x <= Math.max(a,c)+18; x++) {
+          const t = clamp(((x-a)*dx + (z-b)*dz) / dd);
+          const sq = (x-a-t*dx)**2 + (z-b-t*dz)**2;
+          if (sq < 1.1) tile(x,z,1.1);
+          else if (sq < 18*18) tile(x,z,-6-(Math.sqrt(sq)-1)*4.1);
+        }
       }
-      if (inside || distance < 1) tile(x, z, town.y + (distance <= 1.1 ? 1.12 : 0));
-      else if (distance < 18 * 18) tile(x, z, town.y - 6 - (Math.sqrt(distance) - 1) * 4.1);
     }
   }
-  const block = (cx: number, cz: number, w: number, d: number, y: number) => {
-    for (let z = cz - d; z <= cz + d; z++) for (let x = cx - w; x <= cx + w; x++) tile(x, z, y);
-  };
-  for (const h of houses) {
-    const a = Math.cos(h.yaw), b = Math.sin(h.yaw);
+  const surveyWall = (wall: Rock[][]) => wall.forEach((a,i) => {
+    const b = wall[(i+1) % wall.length];
+    for (let j = 1; j < a.length; j++) {
+      triangle(a[j-1],b[j-1],b[j]);
+      triangle(a[j-1],b[j],a[j]);
+    }
+  });
+  surveyWall(ridgeWall());
+  for (const { wall, pines } of ledges()) {
+    surveyWall(wall);
+    for (const p of pines) tile(Math.round(p.x),Math.round(p.z),p.y+p.height);
+  }
+  for (const [i,h] of houses.entries()) {
+    const a = Math.cos(h.yaw), b = Math.sin(h.yaw), r = h.width/2+.62, d = h.depth/2+.59;
     for (let z = -9; z <= 9; z++) for (let x = -9; x <= 9; x++) {
-      const u = Math.abs(x * a - z * b), v = Math.abs(z * a + x * b);
-      if (u <= h.width / 2 + .91 && v <= h.depth / 2 + .91) {
-        tile(h.x + x, h.z + z, town.y + h.eaves + h.pitch * Math.max(0, 1 - 2 * u / (h.width + 1.4)));
-      }
+      const u = x*a - z*b, v = z*a + x*b;
+      if (Math.abs(u) > r+.3 || Math.abs(v) > d+.3) continue;
+      const flue = Math.abs(u-r*.53)<.85 && Math.abs(v-d*.46)<.85;
+      const pitch = flue ? h.pitch+1.06 : .21 + (h.pitch-.21)*Math.max(0,1-Math.abs(u)/r);
+      const dormer = (i+Math.sign(u))%3 ? h.pitch*(.708-.15*Math.abs(v+.48)) : 0;
+      tile(h.x+x, h.z+z, h.eaves + Math.max(pitch,Math.abs(v+.48)<1.18 ? dormer : 0));
     }
   }
-  for (const p of sites) block(p.x, p.z, 7, 7, p.y);
-  for (let z = -216; z <= -206; z++) for (let x = 54; x <= 92; x++) grid[(z - north) * width + x - west] = town.y;
-  block(73, -217, 19, 0, town.y + 1.43);
-  block(73, -205, 19, 0, town.y + 1.43);
-  for (let x = -17; x <= 18; x++) for (let z = -250; z <= -177; z++) {
-    const d = Math.hypot((x - 2) * 1.53, (z + 213) * .97);
-    if (d < 35) tile(x, z, town.y + Math.max(12, 42 - .81 * d));
+  // Compass points have different silhouettes. The clock and foundry have
+  // four pinnacles, the mill also needs clearance for the revolving sails.
+  sites.forEach((p,i) => {
+    for (let x = -10; x <= 10; x++) for (let z = -9; z <= 9; z++) {
+      const r = Math.max(Math.abs(x),Math.abs(z)), s = Math.min(Math.abs(x),Math.abs(z));
+      const d = Math.hypot(x,z);
+      let h = -Infinity;
+      if (i === 0 && r <= 7) {
+        h = r<=3 ? 48 : s>=5 ? 44 : r<5 ? 44 : 39;
+      }
+      if (i === 1 && r <= 7) {
+        h = d<=3.4 ? 31 : s>=5 ? 26 : d<6.7 ? 31 - (d-3.4)*3 : 15;
+      }
+      if (i === 2) {
+        if (d<=7.4) h = d<2.95 ? 29 : d<6.4 ? 29 - (d-2.95)*2.1 : 15;
+        if (z===-7 || z===-8) h = Math.max(h,18.62 + Math.sqrt(Math.max(0,86-x*x)));
+      }
+      if (i === 3 && r<=6) h = r<=3 ? 29 : r<6 ? 27 : 23;
+      if (i === 3 && x>6 && Math.abs(z)<=1.5) h = 21-(x-6)*.76;
+      if (h>-Infinity) tile(p.x+x,p.z+z,h);
+    }
+  });
+  for (let z = -217; z <= -205; z++) for (let x = 54; x <= 92; x++) {
+    grid[(z-north)*width + x-west] = town.y + (Math.abs(z+211)===6 ? 1.43 : 0);
   }
+  for (let z = -219; z <= -203; z++) for (let x = 16; x <= 19; x++) tile(x,z,15.9);
+  for (const [x,z] of streetlights) tile(Math.round(x),Math.round(z),5.4);
+  for (const [x,z] of carts) tile(x,Math.round(z),2.41);
+  for (const [x,z] of stalls) for (let i=-2; i<=2; i++) tile(x+i,z,3.5);
+  tile(133,-200,3.7);
   return grid;
 }
 

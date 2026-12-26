@@ -102,7 +102,7 @@ export class Resson {
     }
     this.millWheel.rotation.z = t*.305+.42;
     this.crowd.people.visible = d<528;
-    if (this.crowd.people.visible) this.crowd.update(t,progress,air);
+    if (this.crowd.people.visible) this.crowd.update(t,progress,air,d<200);
     for (let i = 0; i < fires.length; i++) {
       const h = houses[fires[i]];
       const x = h.x, y = town.y+h.eaves+h.pitch, z = h.z;

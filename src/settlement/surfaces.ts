@@ -188,10 +188,10 @@ export function surfaces(stage: Stage) {
           base = pow(stone.rgb,vec3(2.2));
           ember = vec3(1.32,.44,.089)*(1.-stone.a)*flicker;
           if (slot==23.) base*=vec3(3.35,1.21,.74)*(1.06+age*.52);
-          if (slot==19.) base*=vec3(.69,1.21,1.03)*(.92+age*.49);
+          if (slot==19.) base*=vec3(.95,1.17,.91)*(.92+age*.49);
           if (slot==5. || slot==19. || slot==10.) {
             base+=vec3(.099,.106,.114)*pow(max(0.,1.-dot(eye,n)),3.);
-            ember+=vec3(.26,.18,.091)*pow(max(0.,dot(n,normalize(eye+sun))),19.);
+            ember+=vec3(.055,.038,.016)*lit*pow(max(0.,dot(n,normalize(eye+sun))),19.);
           }
         } else if (slot==16.) {
           base=texture2D(timber,uv).rgb*.94;
@@ -205,6 +205,8 @@ export function surfaces(stage: Stage) {
         } else if (slot==20.) {
           ember=vec3(3.1,1.18,.213)*flicker;
           base=vec3(.04);
+        } else if (slot==35.) {
+          base=vec3(.59+.36*age);
         } else if (slot==21.) {
           base=vec3(.73+.14*step(.5,fract(uv.x*5.)));
         } else {

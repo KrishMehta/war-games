@@ -1,12 +1,59 @@
 import { random } from '../scene/kit';
 import { clamp, mix, PI, TAU } from '../sim/course';
 import type { Ground } from '../sim/land';
-import { escape, mineRidge, terraces, town, type Plan } from '../sim/town';
-import { Mason, black, brass, cavity, cobbles, lamp, limestone, seal, soil, stone, strata, vault, wood, type P } from './mason';
+import { escape, ridgeWall, spurs, terraces, town, type Plan } from '../sim/town';
+import { Mason, black, brass, canvas, cavity, cobbles, lamp, limestone, seal, soil, stone, strata, vault, wood, type P } from './mason';
 
 const timber = 0x86593b, ash = 0x786357;
 
+function pine(m: Mason, x: number, y: number, z: number, h: number, rand: () => number) {
+  m.drum(x,y-2,z,h*.025,h*.009,h*.7+2,5,wood,0x795339);
+  const tone = rand()>.72 ? 0x89955d : rand()<.5 ? 0x345648 : 0x435a4a;
+  for (let level = 0; level < 4; level++) {
+    const crown: P = [x,y+h*(.59+.15*level),z];
+    const branches: P[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i+rand()*.35+level*.42)*TAU/8;
+      const r = (.13+.099*rand())*h*(1-.211*level);
+      branches.push([x+r*Math.sin(a), y+h*(.171+level*.172+rand()*.079), z+r*Math.cos(a)]);
+    }
+    for (let i = 0; i < branches.length; i++) {
+      m.quad(branches[i],branches[(i+1)%branches.length],crown,crown,35,tone,1,1,.61+.46*rand());
+    }
+  }
+}
+
+function outcrops(m: Mason, land: Ground) {
+  const rand = random(337);
+  for (const [x,z,w,d,h] of spurs) {
+    const count = 14;
+    const toe = Math.min(-94,land.base(x,z)-town.y-18);
+    const ridges = Array.from({ length: count }, (_,i) => {
+      const theta = TAU*(i+.26*rand())/count, spur = .91 + .21*rand();
+      const rows: P[] = [[x,h+.51,z]];
+      for (const r of [.32,.46,.52,.67,.75,.91,1,1.21]) {
+        const offset = r*spur*(.959+.083*rand());
+        const crest = h - Math.max(0,r*r-.16)*121;
+        const y = r>1 ? Math.min(-224,toe) : crest + (rand()-.53)*(r<.4 ? 1.74 : 6.32);
+        rows.push([x+w*Math.cos(theta)*offset, y, z+d*Math.sin(theta)*offset]);
+      }
+      return rows;
+    });
+    ridges.forEach((left,i) => {
+      const right = ridges[(i+1)%count];
+      for (let j = 1; j < left.length; j++) {
+        m.quad(left[j],right[j],right[j-1],left[j-1],strata,0xdfd9d0,1,1,.67+.54*rand());
+      }
+    });
+    for (let i = 0; i < 5; i++) {
+      const a = TAU*(i*.2+rand()*.15), r = .09+.23*rand();
+      pine(m,x+r*w*Math.sin(a),h-.28,z+r*d*Math.cos(a),4.73+6.29*rand(),rand);
+    }
+  }
+}
+
 export function shelf(m: Mason, land: Ground, index: number) {
+  if (index===0) outcrops(m,land);
   const rand = random(357+index), edge = terraces[index];
   const centre: P = index ? [22,-.136,-212] : [168,-.136,-207];
   const wall: Plan[] = [];
@@ -108,6 +155,42 @@ export function streets(m: Mason) {
   }
   m.box(210,-.161,-228,22,.13,17.41,cobbles);
   m.box(131,-.181,-202,24,.15,12.4,cobbles);
+  m.detail = true;
+  const awning = (x: number,z: number,angle: number,tint: number) => {
+    m.place(x,z,angle);
+    m.box(0,-.19,0,4.68,1.08,1.48,wood,timber);
+    m.box(0,.89,0,4.97,.14,1.76,wood);
+    for (const s of [-1,1]) {
+      m.box(s*2.23,-.15,0,.17,3.58,.17,wood,ash);
+      m.quad([-2.7,2.34,s*1.73],[2.7,2.34,s*1.73],[2.7,3.43,0],[-2.7,3.43,0],canvas,tint);
+      m.front(0,2.02,s*1.73,5.4,.33,canvas,tint);
+      m.drum(s*1.45,1.03,.11,.31,.45,.48,7,wood,0x986954);
+      m.drum(s*1.45,1.51,.11,.41,.21,.17,7,soil,0xb7934c);
+    }
+    m.box(0,3.34,0,5.71,.16,.16,wood);
+  };
+  awning(126,-219,.08,0x9e4134);
+  awning(133,-219,-.11,0x455450);
+  awning(126,-199,PI,0x536475);
+  awning(213,-222,PI-.16,0x415e58);
+  awning(184,-209,PI-.17,0xb48643);
+
+  // Stone well by the clock square, stacks of pit props in the freight yard.
+  m.place(133,-200.29);
+  m.drum(0,-.16,0,2.22,1.92,.46,12,vault);
+  m.drum(0,.29,0,1.54,1.54,.92,12,stone);
+  m.drum(0,1.2,0,1.32,1.32,.06,12,black);
+  for (const s of [-1,1]) m.box(s*1.57,.21,0,.24,3.34,.23,wood,timber);
+  m.box(0,3.43,0,3.94,.29,.31,wood);
+  m.box(0,1.47,0,.05,1.98,.06,black);
+  m.drum(0,1.34,0,.28,.34,.42,8,wood,timber);
+  for (const [x,z,a] of [[55,-221,.19],[22,-224,PI/2],[22,-198,PI/2],[37,-181,-.07]]) {
+    m.place(x,z,a);
+    for (let i=0; i<7; i++) m.box(0,-.11+i*.31,0,6.13-i*.22,.28,2.59-i*.17,wood,timber);
+    for (const s of [-1,1]) m.box(s*1.82,0,0,.13,2.07,1.84,black);
+  }
+  m.place();
+  m.detail = false;
 }
 
 function cart(m: Mason, x: number, z: number) {
@@ -134,27 +217,11 @@ function cart(m: Mason, x: number, z: number) {
 
 export function quarry(m: Mason) {
   const rand = random(911);
-  const rim: Plan[] = [];
-  for (let i = 0; i < mineRidge.length; i++) {
-    const a = mineRidge[i], b = mineRidge[(i+1)%mineRidge.length];
-    const count = i===5 ? 1 : Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/3.1);
-    for (let j = 0; j < count; j++) rim.push([mix(a[0],b[0],j/count),mix(a[1],b[1],j/count)]);
-  }
-  const wall = rim.map(([x,z]) => {
-    const column: P[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const t = i/12;
-      const r = t<.25 ? 1 : 1 - ((t-.25)/.75)**1.31;
-      const a = mix(2,x,r), b = mix(-213,z,r);
-      const split = i>3 && i<12 ? rand() * 2.5-1.25 : 0;
-      column.push([a+split, i===0 ? -.17 : t*41 + split*1.42,b+split]);
-    }
-    return column;
-  });
-  for (let i = 0; i < rim.length; i++) {
+  const wall = ridgeWall();
+  for (let i = 0; i < wall.length; i++) {
     const a = wall[i], b = wall[(i+1)%wall.length];
     const open = a[0][0]===17 && a[0][2]===-216;
-    for (let j = open ? 3 : 0; j < 12; j++) {
+    for (let j = open ? 1 : 0; j < a.length-1; j++) {
       m.quad(a[j],b[j],b[j+1],a[j+1],strata,0xe5dfd3,1,1,.64+rand()*.52);
     }
   }
@@ -167,7 +234,9 @@ export function quarry(m: Mason) {
     m.box(s*5.16,0,-9.67,.52,10.56,22.8,vault,ash);
     m.taper(s*6.71,-.1,.39,3.24,13.6,3.23,2.71,2.73,vault,0xcfbea1);
     m.box(s*6.71,13.43,.39,3.44,.72,3.37,limestone);
-    m.box(s*6.71,2.72,1.94,.46,7.79,.42,lamp);
+    m.box(s*6.71,2.72,1.93,.73,8.35,.44,brass);
+    m.box(s*6.71,3.16,2.15,.38,7.14,.34,lamp);
+    for (let i=0; i<4; i++) m.box(s*6.71,3.05+i*2.43,2.15,1.19,.29,.61,black);
   }
   m.box(0,9.96,-9.67,10.62,.78,22.93,vault,0x30261e);
   for (let depth = 1.9; depth >= -20; depth-=3.82) {
@@ -187,12 +256,12 @@ export function quarry(m: Mason) {
     m.beam([s*8.12,10.11,2.49],[s*3.11,13.18,2.49],.34,brass);
   }
   m.place();
-  for (const z of [-214.03,-206.25]) {
+  for (const z of [-215.12,-206.88]) {
     for (let x=1; x<=43; x+=1.18) m.box(x,.016,z,.26,.09,2.24,wood,timber);
     for (const s of [-1,1]) m.box(21.9,.096,z+s*.76,42.48,.13,.15,black);
   }
   m.detail = true;
-  cart(m,27,-206.25);
-  cart(m,35,-214.03);
+  cart(m,27,-206.88);
+  cart(m,31,-215.12);
   m.detail = false;
 }

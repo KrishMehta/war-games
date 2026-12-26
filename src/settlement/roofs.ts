@@ -1,6 +1,6 @@
 import { PI, TAU } from '../sim/course';
 import { sites, town, type House } from '../sim/town';
-import { Mason, black, brass, canvas, cavity, clock, door, gate, lamp, lancet, limestone,
+import { Mason, black, brass, canvas, clock, door, gate, lamp, lancet, limestone,
   panel, seal, slate, slit, stone, vault, verdigris, wood, type P } from './mason';
 
 const redTile = 23;
@@ -42,13 +42,20 @@ export function house(m: Mason, h: House, i: number, burned: boolean) {
     m.quad([side*r,e+.21,-depth],[side*r,e+.21,depth],[0,top,depth],[0,top,-depth],
       roof,shingle,depth/2.69,Math.hypot(r,h.pitch)/5.41);
     if ((i+side)%3 !== 0) {
-      const wall = side*r*.76, peak = e + h.pitch*.48, foot = e+h.pitch*.17;
+      // Project a shuttered window through the shingled slope.
+      const wall = side*r*.761, ridge = e+h.pitch*.708, sill = e+h.pitch*.238;
+      const lintel = e+h.pitch*.543, peak: P = [wall,ridge,-.48];
       m.detail = true;
-      const p: P = [wall,peak+.77,-.44];
-      m.quad([wall,foot,-1.5],[wall,foot,.62],p,p,stone,trim);
+      m.quad([wall,sill,-1.44],[wall,sill,.48],[wall,lintel,.48],[wall,lintel,-1.44],
+        panel+(i+2)%5,tint);
+      m.quad([wall,lintel,-1.44],[wall,lintel,.48],peak,peak,wood,oak);
       for (const j of [-1,1]) {
-        const v = -.44 + j * 1.23;
-        m.quad([wall,foot,v],[side*r*.42,foot,v],[side*r*.42,peak+.77,-.44],p,roof,trim,.54,.36);
+        const v = -.48 + j*.96;
+        const rear: P = [side*r*.42,lintel,v];
+        m.quad([wall,sill,v],[wall,lintel,v],rear,rear,wood,oak);
+        const z = v+.17*j;
+        m.quad([side*r*.81,lintel,z],[side*r*.236,lintel,z],
+          [side*r*.236,ridge,-.48],[side*r*.81,ridge,-.48],roof,shingle,.61,.32);
       }
       m.detail = false;
     }
@@ -90,11 +97,16 @@ export function belfry(m: Mason) {
     }
     m.front(0,15.4,5.94,4.6,5.72,seal);
     m.front(0,22.95,5.95,9.16,9.16,clock);
-    m.front(0,33.82,5.29,10.55,4.31,cavity,trim,3,1);
-    for (let i = 0; i < 3; i++) {
-      m.box((i-1)*3.34,33.91,5.17,.27,3.11,.39,lamp);
-      m.box((i-1)*3.34,33.77,5.27,1.57,.38,.61,brass);
+    m.box(0,37.42,5.35,10.59,.62,.84,wood,oak);
+    m.box(0,34.71,5.93,10.59,.23,.29,brass);
+    for (const s of [-1,1]) {
+      m.box(s*1.65,33.74,5.64,.41,3.75,.55,wood,oak);
+      m.beam([s*4.31,35.65,5.38],[s*3.03,37.58,5.38],.39,wood,oak);
     }
+    m.drum(0,35.15,4.63,1.37,.89,.45,10,brass);
+    m.drum(0,35.59,4.63,.89,.64,1.32,10,brass);
+    m.drum(0,36.91,4.63,.65,.24,.74,10,black);
+    m.drum(0,34.93,4.63,.3,.23,.41,8,brass);
     m.detail = true;
     for (const u of [-3.5,-1.73,0,1.73,3.5]) m.box(u,31.88,6.17,.27,.9,.79,black);
     m.detail = false;
@@ -103,7 +115,7 @@ export function belfry(m: Mason) {
     m.drum(5.71,43.15,5.71,.27,0,1.54,6,brass);
   }
   m.place(p.x,p.z);
-  m.box(0,33.68,0,10.42,4.58,10.42,black);
+  m.drum(0,33.68,0,1.71,1.38,4.58,10,wood,oak);
   m.box(0,38.1,0,13.16,.62,13.16,brass,trim);
   m.taper(0,38.58,0,13.42,2.28,13.42,9.16,9.16,verdigris);
   m.taper(0,40.86,0,9.56,high-41.41,9.56,5.18,5.18,verdigris);
@@ -190,6 +202,36 @@ export function headframe(m: Mason) {
     }
   }
   m.place(p.x,p.z);
+  // A cross-shaft above the cage, with a suspended ore bucket over the
+  // eastern loading dock. Leave the top platform clear for the caster.
+  m.box(0,19.62,0,.49,.48,8.61,black);
+  for (const s of [-1,1]) {
+    const rim = (i: number, r: number, z: number): P => {
+      const angle = i*TAU/16;
+      return [Math.sin(angle)*r,19.82+Math.cos(angle)*r,z*s];
+    };
+    for (let i = 0; i < 16; i++) {
+      m.quad(rim(i,2.71,2.12),rim(i+1,2.71,2.12),rim(i+1,2.26,2.12),rim(i,2.26,2.12),brass);
+      m.quad(rim(i,2.71,2.12),rim(i+1,2.71,2.12),rim(i+1,2.71,1.51),rim(i,2.71,1.51),black);
+      if (i%4===0) m.beam(rim(i,2.44,2),rim(i,0,2),.21,wood,trim);
+    }
+    m.box(2.51,6.78,s*1.71,.094,13.32,.11,black);
+    m.box(4.07,17.42,s*1.08,12.45,.47,.54,wood,oak);
+    m.beam([3.04,22.76,s*1.04],[9.81,17.85,s*1.08],.17,black);
+    m.beam([3.71,12.12,s*1.08],[8.2,17.47,s*1.08],.43,wood,oak);
+    m.box(9.49,11.18,s*1.01,.087,6.48,.11,black);
+  }
+  m.box(9.51,17.28,0,.8,.77,3.11,black);
+  m.taper(9.49,9.29,0,1.51,2,1.55,2.57,2.64,wood,oak);
+  m.box(9.49,11.19,0,2.69,.23,2.78,black);
+  m.box(0,1.36,0,5.27,.62,5.12,black);
+  for (const s of [-1,1]) {
+    for (const q of [-1,1]) m.box(s*2.33,1.94,q*2.34,.39,5.19,.39,wood);
+    m.box(0,3.36,s*2.31,5.24,.3,.39,wood);
+    m.box(s*2.31,3.36,0,.39,.3,5.24,wood);
+  }
+  m.box(0,7.11,0,5.27,.39,5.12,wood,oak);
+  m.drum(0,6.18,0,.34,.36,.81,6,lamp);
   m.box(0,22.82,0,11.32,.79,11.41,wood,oak);
   m.box(0,23.61,0,8.33,3.08,8.33,wood,oak);
   for (let j = 0; j < 4; j++) {
