@@ -258,6 +258,7 @@ export class View {
     stage.course.root.visible = this.rig.visible = nearWall;
     if (nearWall) this.rigging.update(clock, camera, f);
     stage.update(worldDt, clock, camera, stand ? plaza : f, 1.3 + 0.45 * Math.sin(clock * 0.65));
+    stage.world.shade(f, stage.sun, !title && !display && !close && !border?.waiting && !start);
     this.air.draw(clock, camera, this.quality, start ? t - downstroke : run.landing?.dust ?? -1, this.land.frontier);
     this.grade.render(stage.scene, camera, this.quality, stand ? 0.18 + 0.82 * zoom : 0, darkness);
   }

@@ -17,6 +17,7 @@ import {
 import { artBuffer } from '../art';
 import { asset, atmosphere, finish, sampler } from './atmosphere';
 import { outcrops } from './outcrops';
+import { passingShade, valleyLight } from './shade';
 
 const resolution = 320;
 const span = resolution / 4;
@@ -305,7 +306,8 @@ export async function valley(
   const forest = new Uint16Array(groves);
   strata.anisotropy = 4;
   const texture = { value: strata };
-  const uniforms = { weatherTime, flow: { value: flow } };
+  const sunlight = valleyLight();
+  const uniforms = { weatherTime, flow: { value: flow }, ...sunlight.uniforms };
   const land = new ShaderMaterial({
     uniforms: { ...uniforms, strata: texture, cliff: { value: cliff } },
     vertexShader: /* glsl */ `
@@ -327,6 +329,7 @@ export async function valley(
       uniform sampler2D strata;
       uniform sampler2D cliff;
       uniform sampler2D flow;
+      ${passingShade}
       void main() {
         vec3 flatNormal = normalize(cross(dFdx(vWorld),dFdy(vWorld)));
         vec3 face = normalize(mix(vNormal,flatNormal,vUv==vec2(0.) ? .25 : .08));
@@ -361,7 +364,7 @@ export async function valley(
         vec3 vein = mix(vec3(.099,.103,.106),vec3(.212,.192,.164),seams);
         float moss=smoothstep(.51,.75,face.y*.58+.62*fold.r+.41*(variation.r-.5));
         vec3 crag = mix(vein,vec3(.069,.091,.048),moss*.86) * base * ledge * rockLight;
-        color = mix(color,crag,steep);
+        color = mix(color,crag,steep) * valleyShade(vWorld, vClimate.x);
         gl_FragColor = vec4(aerialPerspective(color,vWorld), 1.);
         ${finish}
       }
@@ -399,6 +402,7 @@ export async function valley(
       varying vec3 vWorld, vCurrent;
       varying float vDepth;
       uniform sampler2D flow;
+      ${passingShade}
       void main() {
         vec3 v = normalize(cameraPosition-vWorld);
         vec2 p = vWorld.xz * .017;
@@ -425,6 +429,7 @@ export async function valley(
         vec3 color = mix(bed*exposure, airLight(ray) * (.67 + .72 * ripple.b), fresnel);
         color += beam * (1.8*specular)*exposure;
         color += vec3(.094,.157,.173)*(surf+.31*swell);
+        color *= valleyShade(vWorld, exposure);
         gl_FragColor = vec4(aerialPerspective(color, vWorld),1.);
         ${finish}
       }
@@ -434,7 +439,7 @@ export async function valley(
   river.name = 'Glacial river and tributaries';
   river.renderOrder = 135;
   const foliage = new ShaderMaterial({
-    uniforms: { weatherTime, firs: { value: firs } },
+    uniforms: { ...uniforms, firs: { value: firs } },
     vertexShader: /* glsl */ `
       attribute vec3 root;
       attribute vec3 tree;
@@ -470,6 +475,8 @@ export async function valley(
       varying vec3 vLight;
       varying vec3 vWorld;
       uniform sampler2D firs;
+      uniform sampler2D flow;
+      ${passingShade}
       void main() {
         vec4 needles = texture2D(firs,vUv);
         if (needles.a < .37) discard;
@@ -478,6 +485,7 @@ export async function valley(
         float tint = .27 + .94*vLight.z;
         vec3 energy = vec3(.31,.43,.56) + vec3(1.3,.73,.25) * vLight.y * tint;
         vec3 color = base * energy * tint * needles.r * 1.72;
+        color *= valleyShade(vWorld, clamp(vLight.y, 0., 1.));
         gl_FragColor = vec4(aerialPerspective(color,vWorld),1.);
         ${finish}
       }
@@ -496,6 +504,7 @@ export async function valley(
   return {
     group,
     samples: ground.samples,
+    shade: sunlight.shade,
     elevation: (x: number, z: number) => ground.at(ordinate(x), ordinate(z)),
     setQuality(next: number) {
       if (next === q || (q > 1 && next > 1)) return;

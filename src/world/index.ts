@@ -60,6 +60,7 @@ export async function createWorld(scene: Scene, quality: number) {
     night,
     castle: castle.group,
     samples: land.samples,
+    shade: land.shade,
     update(_dt: number, time: number, camera: PerspectiveCamera) {
       weatherTime.value = time;
       camera.updateMatrixWorld();
