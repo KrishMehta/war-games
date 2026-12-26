@@ -78,7 +78,9 @@ try {
     }
     assert.ok(url.href === target || url.href.startsWith(new URL(target).origin + '/assets/war-games/build/'), url.href);
     if (response.status() === 200) {
-      const header = await response.headerValue('x-robots-tag');
+      // On revalidation headerValue() can expose just the wire 304.
+      // headers() is the effective response, including the stored copy.
+      const header = response.headers()['x-robots-tag']?.toLowerCase().split(/\s*,\s*/);
       for (const directive of ['noindex', 'nofollow', 'noarchive']) assert.ok(header?.includes(directive), url.href);
     }
   }
