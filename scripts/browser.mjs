@@ -36,10 +36,11 @@ function stepClock() {
 }
 
 export async function browserGame({ phone = false, url, width, height, controlled = true, out = '.work/views',
-  channel = 'chrome', init, scale = 1 } = {}) {
+  engine = chromium, channel = 'chrome', init, scale = 1 } = {}) {
   const local = url ? null : await serve();
   const target = url ?? local.url;
-  const browser = await chromium.launch({ channel, headless: true, args: ['--use-angle=metal'] });
+  const browser = await engine.launch(engine === chromium ? { channel, headless: true, args: ['--use-angle=metal'] } :
+    { headless: true, executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH });
   const ctx = await browser.newContext({
     viewport: { width: width ?? (phone ? 844 : 1440), height: height ?? (phone ? 390 : 900) },
     hasTouch: phone, isMobile: phone, deviceScaleFactor: scale
