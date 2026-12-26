@@ -100,6 +100,15 @@ export class Battle {
   get canCast() {
     return this.locked && !this.ambush && this.alive > 1 && !this.charge && (this.alive !== 2 || this.bondBroken >= 0);
   }
+  get acceptsCommands() {
+    return !this.result && !!this.alive && (this.lightning < 0 || this.lightning >= 0.52) && !this.mourning && !this.witness;
+  }
+  get canDraw() {
+    return this.acceptsCommands && !this.stopped && !this.lure && this.wyverns.some(w => this.drawTarget(w));
+  }
+  get canHit() {
+    return this.acceptsCommands && !this.stopped && !this.cooldown && this.wyverns.some(w => this.fireTarget(w));
+  }
   get stopped() { return this.frozen > 0; }
   get centered() { return Math.hypot(this.arc.x, this.arc.y) < 0.245; }
   get crossing() {
@@ -155,10 +164,14 @@ export class Battle {
     this.veer = undefined;
   }
 
+  private drawTarget(w: Wyvern) {
+    return w.fall < 0 && w !== this.duel && w.lure <= this.time &&
+      distance(w, this.f) < 221 && this.land.visible(w, this.f);
+  }
+
   private lurePursuit() {
     if (this.lure) return this.say('Tairn needs another breath.', 1.6);
-    const candidates = this.wyverns.filter(w => w.fall < 0 && w !== this.duel && w.lure <= this.time &&
-      distance(w, this.f) < 221 && this.land.visible(w, this.f));
+    const candidates = this.wyverns.filter(w => this.drawTarget(w));
     candidates.sort((a, b) => this.wounds[b.group] - this.wounds[a.group] || distance(a, this.f) - distance(b, this.f));
     if (!candidates.length) return this.say('Get within 220 m of a wyvern to draw it away.', 2.4);
     for (const w of candidates.slice(0, 3)) {
@@ -172,14 +185,19 @@ export class Battle {
     this.say('You have their attention. Lead them away from the road.', 2.7);
   }
 
+  private fireTarget(w: Wyvern) {
+    const f = this.f;
+    return w.fall < 0 && w !== this.duel && distance(f, w) < 140 &&
+      (aim(f, w) < 0.77 || distance(f, w) < 32) && this.land.visible(f, w);
+  }
+
   private breathe() {
     if (this.cooldown) return;
     const f = this.f, v = forward(f);
     this.breathAt = this.time;
     this.chime('fire');
     this.fire = { x: f.x + v.x * 96, y: f.y + v.y * 96, z: f.z + v.z * 96 };
-    const targets = this.wyverns.filter(w => w.fall < 0 && w !== this.duel && distance(f, w) < 140 &&
-      (aim(f, w) < 0.77 || distance(f, w) < 32) && this.land.visible(f, w));
+    const targets = this.wyverns.filter(w => this.fireTarget(w));
     for (const w of targets) {
       if (aim(f, w) < 0.72) this.fire = here(w);
       w.attack = w.lure = 0;
@@ -238,7 +256,7 @@ export class Battle {
   }
 
   command(c: Command) {
-    if (this.result || !this.alive || (this.lightning >= 0 && this.lightning < 0.52) || this.mourning || this.witness) return;
+    if (!this.acceptsCommands) return;
     if (this.stopped) {
       if (c !== 'strike' && c !== 'power') return;
       this.frozen = 0;
