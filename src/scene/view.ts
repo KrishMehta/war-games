@@ -117,6 +117,23 @@ export class View {
     this.resize();
   }
 
+  async ready(run: Sortie, reduced: boolean) {
+    this.recenter();
+    if (run.launching) return;
+    // Submit the first full scene before accepting input. The new meshes,
+    // material programs and textures can take longer than a wingbeat to upload.
+    this.render(run, 0, { x: 0, y: 0, z: 0 }, reduced);
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    gl.flush();
+    const start = performance.now();
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - start < 1200) {
+      await new Promise(resolve => setTimeout(resolve, 4));
+    }
+    gl.deleteSync(fence);
+  }
+
   recenter() {
     this.lens.angle = this.lens.tilt = 0;
     this.snap = true;

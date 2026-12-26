@@ -72,6 +72,11 @@ async function check() {
     await click('choice');
     await game.action('eltuval').waitFor({ state: 'visible' });
     assert.equal(await screen(), 'choice');
+    await go(true);
+    await click('alarm');
+    await click('choice');
+    await game.action('defend').waitFor({ state: 'visible' });
+    assert.equal(await screen(), 'choice');
     assert.deepEqual(errors, []);
     console.log('Wards, rendezvous, desertion, checkpoint reload, Eltuval and replay passed');
   } finally {

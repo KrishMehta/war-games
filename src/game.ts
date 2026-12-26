@@ -212,7 +212,7 @@ class Game {
         <p>Fly with Xaden to establish headquarters at Athebyne. Keep the formation in sight beyond the wards.</p>
         <p>Hold <kbd>${follow}</kbd> for the route. Use <kbd>${call}</kbd> to hail a flier or the garrison when you draw near.</p></div>
       <p class="risk">This is a scored exercise. Report to the outpost.</p>
-      <nav class="menu">${button('night', 'Fly southeast', 'primary')}${button('home', 'Back')}</nav>
+      <nav class="menu">${button('night', 'Fly southeast', 'primary')}${this.journal.data.arrived ? button('choice', 'Replay decision') : ''}${button('home', 'Back')}</nav>
     </section>`);
     void this.prepareMenu(0);
   }
@@ -284,8 +284,9 @@ class Game {
       const squad = run.match?.units.filter(m => m.visible || run.match?.story) ?? run.border?.riders ?? run.battle?.riders ?? [];
       await Promise.all([this.view.flock.select(run.f.index), this.view.flock.prepare(squad.map(m => m.index))]);
       if (request !== this.pending) return;
+      await this.view.ready(run, data.settings.reduced);
+      if (request !== this.pending) return;
       this.run = run;
-      this.view.recenter();
       if (run.border?.isChoice) return this.choice();
       this.resume();
     } catch (e) {
