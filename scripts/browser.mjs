@@ -59,10 +59,22 @@ export async function browserGame({ phone = false, url, width, height, controlle
   if (controlled) await page.addInitScript(stepClock);
   if (init) await init(page);
   mkdirSync(out, { recursive: true });
+  let validator;
   const go = async (reload = false) => {
     const start = performance.now();
     const response = reload ? await page.reload({ timeout: 90000 }) : await page.goto(target, { timeout: 90000 });
-    assert.equal(response.status(), 200);
+    assert.equal(response.url(), target);
+    assert.equal(response.request().redirectedFrom(), null);
+    // Firefox exposes a revalidated document as 304. Require a previous
+    // 200 and the same entity tag, then check the loaded game as usual.
+    const tag = response.headers().etag?.replace(/^W\//, '');
+    if (reload && response.status() === 304) {
+      assert.ok(validator, 'No previous document to revalidate');
+      assert.equal(tag, validator, 'Cached page changed during a 304 reload');
+    } else {
+      assert.equal(response.status(), 200);
+      validator = tag;
+    }
     assert.equal(page.url(), target);
     await page.locator('body[data-screen="title"] #loader[hidden]').waitFor({ state: 'attached', timeout: 90000 });
     await page.evaluate(() => document.fonts.ready);

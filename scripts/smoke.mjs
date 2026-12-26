@@ -62,6 +62,7 @@ try {
   const first = await save();
   await go(true);
   assert.deepEqual(await save(), first);
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex, nofollow, noarchive');
   await click('continue');
   await untilFlying(page);
   await audible();
