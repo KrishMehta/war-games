@@ -39,9 +39,19 @@ kbd { display: inline-block; border: 1px solid #ebd8add1; color: #ffe6a9; border
   .mark.chosen { font-size: 12px; }
   .top-left { gap: .65em; }
 }
+@media (max-width: 959px) {
+  .top-left { max-width: calc(34vw - var(--edge-x)); }
+  .top-left strong, #right-score small { text-wrap: balance; }
+  #right-score { max-width: calc(34vw - var(--edge-x) - 50px); }
+  #pressure { min-width: 8em; }
+}
 @media (max-height: 361px) {
   #air-keys button { min-height: 34px; }
   #call { max-width: 49vw; }
+}
+@media (pointer: coarse) and (max-width: 959px) {
+  #call, #advice { max-width: min(48vw, calc(100vw - 2 * var(--edge-x) - 286px)); }
+  #advice { padding-inline: .5em; }
 }
 
 #hud[data-phase="still"] {

@@ -35,6 +35,23 @@ export class Hud {
   private previous = '';
   private lastPaint = -1;
   private lastMarks: Marker[] = [];
+  private header = 0;
+  private corners: { x: number; y: number; side: number }[] = [];
+
+  // Cache the actual pad bounds on layout changes, including safe areas and
+  // different action rows. Avoid reading layout in the projection loop.
+  private layout = new ResizeObserver(() => {
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const stick = rect('#stick'), gauge = rect('.gauge'), air = rect('#air-keys'), dash = rect('#right-pad');
+    this.header = Math.max(rect('.top-left').bottom, rect('.top-right').bottom, rect('#bearings').bottom);
+    this.corners = [];
+    if (stick.width) this.corners.push({ x: Math.max(stick.right, gauge.right), y: gauge.height ? gauge.top : stick.top, side: 1 });
+    if (air.height || dash.height) this.corners.push({
+      x: Math.min(air.width ? air.left : innerWidth, dash.width ? dash.left : innerWidth),
+      y: air.height ? air.top : dash.top, side: -1
+    });
+  });
+
   constructor(private input: Controls) {}
 
   mount(run: Sortie) {
@@ -64,6 +81,10 @@ export class Hud {
         touchKey('pass', 'Pass') + touchKey('signal', 'Signal') + touchKey('power', 'Power') +
         touchKey('strike', 'Intercept') : run.border ? touchKey('follow', 'Follow') +
         (run.mode === 'night' ? touchKey('signal', 'Call') : '') : run.landing ? touchKey('land', 'Land') : ''}</div>`;
+    this.layout.disconnect();
+    for (const el of document.querySelectorAll('#hud, .top-left, .top-right, #bearings, .gauge, #stick, #air-keys, #right-pad')) {
+      this.layout.observe(el);
+    }
     if (run.match || run.border || run.battle || run.dive) {
       read('pressure').hidden = !(run.match || run.battle);
       read('right-score').innerHTML = '<small id="egg"></small><strong id="timer"></strong>';
@@ -87,10 +108,10 @@ export class Hud {
       const dy = -marker.y;
       marker.applyMatrix4(camera.projectionMatrix);
       const mag = Math.max(Math.abs(marker.x), Math.abs(marker.y));
-      const edge = behind || mag > 0.91;
+      let edge = behind || mag > 0.91;
       if (edge && !m.active) continue;
       let x = marker.x, y = -marker.y;
-      const heading = Math.atan2(dy, dx);
+      let heading = Math.atan2(dy, dx);
       if (edge) {
         const scale = Math.max(Math.abs(dx) / 0.89, Math.abs(dy) / 0.58, 0.01);
         x = dx / scale;
@@ -99,15 +120,39 @@ export class Hud {
       }
       let px = clamp((x + 1) * 0.5, 0.048, 0.952) * innerWidth;
       let py = clamp((y + 1) * 0.5, 0.14, 0.8) * innerHeight;
-      if (phone && py < 0.234 * innerHeight && Math.abs(px / innerWidth - 0.5) < 0.18) py = 0.234 * innerHeight;
-      if (phone && py > innerHeight * 0.62 && (px < 140 || px > innerWidth - 158)) py = innerHeight * 0.59;
       const wide = m.name && (m.color !== 'red' || m.active);
-      if (wide) px = clamp(px, 64, innerWidth - 64);
-      let crowded = false;
-      for (const [a, b, w] of used) if (Math.abs(a - px) < w + (wide ? 41 : 5) && Math.abs(py - b) < 22) crowded = true;
-      if (crowded && !m.active) continue;
-      if (crowded) py += 27;
-      used.push([px, py, wide ? 41 : 5]);
+      const half = wide ? m.active ? 61 : 42 : 6;
+      px = clamp(px, half + 5, innerWidth - half - 5);
+      const top = this.header + (wide ? 26 : 11);
+      let bottom = innerHeight * (phone ? 0.73 : 0.8);
+      py = Math.max(py, top);
+      if (phone) {
+        for (const pad of this.corners) {
+          const limit = pad.x + pad.side * (half + 8);
+          const side = pad.side * (limit - px);
+          const above = pad.y - 14;
+          if (side <= 0) continue;
+          if (py - above > side || above < top) px = limit;
+          else bottom = Math.min(bottom, above);
+        }
+      }
+      py = Math.min(py, bottom);
+      const occupied = (y: number) => used.some(([a, b, w]) => Math.abs(a - px) < w + half && Math.abs(y - b) < 23);
+      if (occupied(py)) {
+        if (!m.active) continue;
+        if (py + 26 <= bottom && !occupied(py + 26)) py += 26;
+        else if (py - 26 >= top && !occupied(py - 26)) py -= 26;
+        else px = clamp(px + (px > innerWidth / 2 ? -1 : 1) * 127, half, innerWidth - half);
+      }
+      if (phone && !edge && m.active) {
+        const offX = (x + 1) * 0.5 * innerWidth - px;
+        const offY = (y + 1) * 0.5 * innerHeight - py;
+        if (Math.hypot(offX, offY) > 19) {
+          edge = true;
+          heading = Math.atan2(offY, offX);
+        }
+      }
+      used.push([px, py, half]);
       if (!this.marks[count]) {
         const el = document.createElement('div');
         el.innerHTML = '<i></i><span></span>';
@@ -325,7 +370,8 @@ export class Hud {
     const k = keys[this.input.device];
     const focused = m.targeting;
     write('area', m.danger > 0.72 ? 'Flag in danger' : m.hot ? 'Under attack' : 'Fourth Wing');
-    write('objective', m.holderName + (m.holder < 0 ? ' carry' : ' carries') + ' the flag');
+    const carrier = innerWidth < 960 ? 'Flag · ' + m.holderName : m.holderName + ' carries the flag';
+    write('objective', m.holder < 0 ? 'You carry the flag' : carrier);
     read('pressure').firstElementChild!.setAttribute('style', 'width:' + Math.round(m.danger * 100) + '%');
     read('pressure').classList.toggle('hot', m.hot);
     const phase = m.rescue && !m.rescue.safe ? m.rescue.phase : '';
