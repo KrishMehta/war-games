@@ -1,6 +1,8 @@
 import './flight.css';
 import { Vector3 } from 'three';
 
+import { roster } from './roster';
+import type { Exhibit, Inspection } from './scene/inspect';
 import { bondLabel } from './drake/bonds';
 import { presets } from './rider';
 import { Hud, clock } from './hud';
@@ -34,6 +36,9 @@ class Game {
   private checkpointed = false;
   private pending = 0;
   private selected = 0;
+  private examining = 0;
+  private display?: Inspection;
+  private forming = false;
 
   constructor(private view: View, private journal: Journal) {
     this.run = new Sortie('title', view.land);
@@ -60,7 +65,7 @@ class Game {
   }
 
   private buttons() {
-    return Array.from(menu.querySelectorAll<HTMLButtonElement>('button[data-act]:not(:disabled):not(.tool)'));
+    return Array.from(menu.querySelectorAll<HTMLButtonElement>('button[data-act]:not(:disabled):not(.tool):not(.aux)'));
   }
 
   private focus(index: number) {
@@ -73,6 +78,9 @@ class Game {
 
   private show(name: string, content = '') {
     this.screen = document.body.dataset.screen = name;
+    this.display = undefined;
+    this.forming = false;
+    menu.removeAttribute('aria-busy');
     const flying = name === 'flight';
     this.input.clear();
     this.input.playing = flying;
@@ -97,6 +105,7 @@ class Game {
         ${this.journal.data.checkpoint ? button('continue', 'Continue story') : ''}
         ${button('brief', 'First exercise')}${button('alarm', 'Final deployment')}${button('practice', 'Practice & riders')}</nav>
     </section><div class="tools">${tool('mute', 'Toggle sound', icon(this.journal.data.settings.muted ? 'muted' : 'sound'))}${tool('fullscreen', 'Fullscreen', icon('expand'))}</div>`);
+    void this.prepareMenu(0);
   }
 
   private practice() {
@@ -107,6 +116,7 @@ class Game {
       <small>Flight field &nbsp; · &nbsp; Practice</small><h2>${presets[i].name}</h2>${crestRule}
       <p>${bondLabel(i)}</p>
       <nav class="menu">
+        ${button('roster', 'Choose rider')}
         ${button('free', 'Free flight', 'primary')}
         ${button('contest', 'Alternate match')}
         ${button('formation', 'Formation passes')}
@@ -114,6 +124,38 @@ class Game {
         ${button('rescue', 'Rescue drill · Violet')}
         ${button('home', 'Back')}
       </nav></section>`);
+    void this.prepareMenu(i);
+  }
+
+  private async prepareMenu(index: number) {
+    const id = this.pending;
+    this.forming = true;
+    menu.setAttribute('aria-busy', 'true');
+    const hint = document.getElementById('turn-hint');
+    if (hint) hint.textContent = 'Loading…';
+    try {
+      if (!await this.view.flock.select(index) || this.pending !== id) return;
+      this.forming = false;
+      menu.setAttribute('aria-busy', 'false');
+      if (hint) hint.textContent = this.display?.exhibit === 'portrait' ? '' :
+        this.input.device === 'pad' ? 'Right stick to turn' : 'Drag to turn';
+    } catch {
+      if (this.pending !== id) return;
+      this.show('roster-failed', `<section class="page"><h2>Rider unavailable</h2>
+        <p>Part of the rider’s equipment couldn’t load. Try again when the connection returns.</p>
+        <nav class="menu">${button('repeat-rider', 'Try again')}${button('home', 'Back')}</nav></section>`);
+    }
+  }
+
+  private gallery(index: number, exhibit: Exhibit = 'rider', close = false) {
+    const i = this.examining = (index + presets.length) % presets.length;
+    if (exhibit === 'companion' && i !== 0) exhibit = 'dragon';
+    this.show('roster', roster(i, exhibit, close));
+    this.input.viewing = true;
+    this.display = { exhibit, close };
+    this.run = new Sortie('title', this.view.land, i);
+    this.run.tick(this.input.pilot);
+    void this.prepareMenu(i);
   }
 
   private chime: Chime = (cue, at) => {
@@ -155,6 +197,7 @@ class Game {
       <p class="risk">This is a scored exercise. Report to the outpost.</p>
       <nav class="menu">${button('night', 'Fly southeast', 'primary')}${button('home', 'Back')}</nav>
     </section>`);
+    void this.prepareMenu(0);
   }
 
   private choice() {
@@ -288,7 +331,17 @@ class Game {
 
   private choose(act: string) {
     this.sound.play('click');
+    if (act.startsWith('rider-')) return this.gallery(Number(act.slice(6)), this.display?.exhibit);
+    if (act.startsWith('view-')) return this.gallery(this.examining, act.slice(5) as Exhibit);
     switch (act) {
+      case 'roster': return this.gallery(this.journal.data.rider);
+      case 'repeat-rider': return this.gallery(this.examining);
+      case 'prev-rider': case 'next-rider': return this.gallery(this.examining + (act === 'prev-rider' ? -1 : 1), this.display?.exhibit);
+      case 'zoom': return this.gallery(this.examining, this.display?.exhibit, !this.display?.close);
+      case 'select':
+        this.journal.data.rider = this.examining;
+        this.journal.save();
+        return this.practice();
       case 'mute': {
         const s = this.journal.data.settings;
         s.muted = !s.muted;
@@ -337,6 +390,10 @@ class Game {
       if (a === 'accept' && this.run.mode === 'lesson') this.choose('skip');
       return;
     }
+    if (this.screen === 'roster') {
+      if (a === 'back') return this.practice();
+      if (a === 'left' || a === 'right') return this.choose(a === 'left' ? 'prev-rider' : 'next-rider');
+    }
     if (a === 'retry' && ['pause', 'debrief', 'failed'].includes(this.screen)) return this.choose('retry');
     if (a === 'back' || a === 'pause') {
       if (this.screen === 'pause') this.resume();
@@ -356,7 +413,8 @@ class Game {
     this.input.poll(dt);
     const playing = this.screen === 'flight';
     const alarm = this.screen === 'alarm';
-    if (playing || this.screen === 'practice' || this.screen === 'title' || this.screen === 'choice' || alarm) {
+    if (!this.forming && (playing || this.screen === 'practice' || this.screen === 'title' ||
+        this.screen === 'roster' || this.screen === 'choice' || alarm)) {
       this.debt += dt;
       while (this.debt >= STEP && !this.run.result) {
         this.debt -= STEP;
@@ -367,7 +425,7 @@ class Game {
           this.journal.saveRescue(s.checkpoint());
         }
       }
-      this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced, alarm);
+      this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced, alarm, this.display);
       if (this.run.result) this.results();
       else if (playing && this.run.border?.isChoice) this.choice();
       else if (playing && this.run.goal === 4) this.choose('skip');

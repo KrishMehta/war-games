@@ -31,3 +31,5 @@ The Resson defense now plays through to the mine and returns to the saved decisi
 ## Flight Field
 
 Run `node scripts/practice-check.mjs` with and without `--phone` to verify the handoffs, power dive, summit circuit and rescue drill. The landing key is `L` on keyboards and L3 on gamepads. Hold the brake inside 140 m. The roster and settings are next.
+
+`node scripts/roster-check.mjs` and its `--phone` run inspect every supplied portrait, rider and mount, visit each free flight and alternate match, and check that the saved selection stays separate from story mode. `node scripts/measure.mjs` records frame intervals for the opening contest and Resson on both displays in `.work/perf/`.

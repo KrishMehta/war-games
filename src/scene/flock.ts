@@ -139,7 +139,10 @@ export class Flock {
     }));
   }
 
-  start(dt: number, f: Flight, t: number, pose?: Stance) {
+  start(dt: number, f: Flight, t: number, pose?: Stance, stand = false) {
+    const rider = this.hero.rider!.group;
+    const seat = this.hero.tack!.seat;
+    if (!stand && rider.parent !== seat) seat.add(rider);
     this.other.forEach(m => m.root.visible = false);
     this.hero.root.visible = true;
     this.hero.place(f);

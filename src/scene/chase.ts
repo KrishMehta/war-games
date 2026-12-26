@@ -1,5 +1,6 @@
 import * as T from 'three';
 
+import { portraitFrames } from '../rider/portrait';
 import { clamp, damp, ease, mix, PI, wrap, type Point } from '../sim/course';
 import type { Flight } from '../sim/flight';
 import type { Ground } from '../sim/land';
@@ -23,6 +24,7 @@ export class Chase {
 
   private set(eye: T.Vector3, target: T.Vector3, fov: number, roll = 0, shift = 0) {
     const cam = this.camera;
+    if (cam.view?.enabled) cam.clearViewOffset();
     cam.position.copy(eye);
     cam.up.set(0, 1, 0);
     cam.lookAt(target);
@@ -33,6 +35,34 @@ export class Chase {
     cam.projectionMatrix.elements[8] = -shift;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld();
+  }
+
+  portrait(head: T.Object3D, index: number, zoom: number) {
+    const camera = this.camera,
+      aspect = camera.aspect;
+    const tall = aspect <= 1;
+    const [, , , x, y, z] = portraitFrames[index];
+    // Preserve the calibrated perspective as the player switches from
+    // the upper body to a closer look at the face. Pull the camera back
+    // only for the whole figure, to keep the legs in proportion.
+    const seated = T.MathUtils.smoothstep(zoom, 0, 0.76);
+    const dist = T.MathUtils.lerp(3.95, -z, seated);
+    const wide = tall ? 4.01 : 2.27,
+      close = tall ? 0.868 : 0.53;
+    const height = wide * Math.pow(close / wide, zoom) * Math.max(1, (tall ? 0.46 : 1.21) / aspect);
+    const shiftX = tall ? 0.5 : Math.min(0.758, 0.72 + 0.022 * zoom);
+    const lift = zoom < 0.75 ? 0 : T.MathUtils.smoothstep(zoom, 0.75, 1);
+    const shiftY = tall ? 0.075 + 0.123 * zoom + 0.032 * lift : 0.126 + 0.234 * zoom + 0.045 * lift;
+    // Move the lens parallel to the subject. Aiming a wide lens diagonally
+    // past the face would elongate the features at the side of the frame.
+    camera.rotation.set(0, -0.39, 0, 'YXZ');
+    const dx = x * seated,
+      dy = T.MathUtils.lerp(0.455, y, seated);
+    target.set(dx, dy, -dist).applyQuaternion(camera.quaternion);
+    head.getWorldPosition(camera.position).sub(target);
+    camera.fov = (2 * Math.atan((0.5 * height) / dist) * 180) / Math.PI;
+    camera.setViewOffset(aspect, 1, (0.5 - shiftX) * aspect + dx / height, 0.5 - shiftY - dy / height, aspect, 1);
+    camera.updateMatrixWorld();
   }
 
   title(f: Flight, t: number, reduced: boolean) {

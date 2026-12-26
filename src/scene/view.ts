@@ -9,6 +9,7 @@ import { Lightning } from './bolt';
 import { Creatures } from './creatures';
 import { Forts } from './forts';
 import { outpost, headquarters } from '../sim/posts';
+import { inspect, type Inspection, plaza } from './inspect';
 import { Incident } from './incident';
 import { spire } from '../sim/match';
 import { Keeps, crystalEgg } from './keeps';
@@ -121,7 +122,7 @@ export class View {
     this.snap = true;
   }
 
-  render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean, alarm = false) {
+  render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean, alarm = false, display?: Inspection) {
     const { stage, lens, flock } = this;
     const { f, clock, border, battle } = run;
     const darkness = alarm ? 1 : battle ? 0.28 : border?.darkness ?? 0;
@@ -131,14 +132,15 @@ export class View {
     const rescue = run.match?.rescue;
     const worldDt = dt * (rescue?.worldRate ?? battle?.rate ?? 1);
     const t = run.launching ? run.time - summit : run.time;
-    const title = run.mode === 'title';
+    const title = run.mode === 'title' && !display;
+    const stand = display?.exhibit === 'portrait' || display?.exhibit === 'rider';
     const start = run.launching;
     const camera = lens.camera;
     const m = run.mount;
     const impact = ease(m / 0.12) * (1 - ease((m - 0.55) / 0.38));
     const launch = ease((t - 4.27) / 1.33);
     const close = battle && closeUp(battle, lens, reduced);
-    if (close) this.snap = true;
+    if (display || close) this.snap = true;
     else if (title) lens.title(f, t, reduced);
     else if (border?.waiting) {
       const u = reduced ? 0.72 : ease(border.elapsed / 6.7);
@@ -158,13 +160,14 @@ export class View {
       lens.chase(dt, f, this.land, reduced, this.snap);
     }
     this.snap = start || !!close;
-    stage.portrait(-1, title || start);
+    stage.portrait(stand ? f.index : -1, title || start || (!!display && !stand));
     stage.darken(darkness);
     flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
-      battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance);
+      battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance, stand);
+    const zoom = display ? inspect(display, f, clock, dt, lens, flock, look) : 0;
     if (run.landing?.active) touchdown(lens, flock.hero, run.landing, clock, reduced);
-    if (f.index === 0 && (!battle || battle.alive === 2)) {
+    if (!display && f.index === 0 && (!battle || battle.alive === 2)) {
       if (title) {
         const a = translate(f, 0.78, 15 + 4 * Math.sin(t * 0.28), -3 + 2 * Math.cos(t * 0.35), 5.05 + 1.17 * Math.sin(t));
         flock.wingman(-1, dt, { ...a, yaw: f.yaw + 0.19, pitch: -0.06, roll: 0.08 }, t, camera);
@@ -234,11 +237,11 @@ export class View {
       const eye = seat.localToWorld(new T.Vector3(victory ? -3.67 : 7.1, victory ? 3.47 : 6.4, victory ? 1.75 : 3.3));
       lens.frame(centre, eye, 0.485);
     }
-    const nearWall = Math.hypot(f.x, f.z + 28) < 365 && !this.land.frontier;
+    const nearWall = (stand || Math.hypot(f.x, f.z + 28) < 365) && !this.land.frontier;
     stage.course.root.visible = this.rig.visible = nearWall;
     if (nearWall) this.rigging.update(clock, camera, f);
-    stage.update(worldDt, clock, camera, f, 1.3 + 0.45 * Math.sin(clock * 0.65));
+    stage.update(worldDt, clock, camera, stand ? plaza : f, 1.3 + 0.45 * Math.sin(clock * 0.65));
     this.air.draw(clock, camera, this.quality, start ? t - downstroke : run.landing?.dust ?? -1, this.land.frontier);
-    this.grade.render(stage.scene, camera, this.quality, 0, darkness);
+    this.grade.render(stage.scene, camera, this.quality, stand ? 0.18 + 0.82 * zoom : 0, darkness);
   }
 }
