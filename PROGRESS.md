@@ -1,41 +1,34 @@
-# War Games
+# War Games Release Notes
 
-Work in this repository on `main` with Node.js 24. Use `npm ci`, `npm test` and `npm run build`. Keep screenshots, local test reports and rough cuts in `.work/`.
+Work on `main` with Node.js 24. The project builds independently. Use `npm ci`, `npm test` and `npm run build`. Keep browser reports and recordings under `.work/` and local exports under `showcase/`. Neither directory ships.
 
-- The empty directory is now an independent repository. The supplied models, art loader, course and valley come from The Gauntlet `56a6a2d`. The reference remains read-only.
-- Chrome playback completed the climb with Violet. Reference captures are in `.work/views/`. The domain baseline covered 48 routes in the router’s `.work/baseline/` plus legacy and appearance checks.
-- Build order is mounted flight, flag and egg, rescue, final orders, practice and polish. Verify the private remote and separate game deployment before merging routes into production.
+## Playable Milestones
 
-## Mounted Flight
+- The read-only reference was The Gauntlet `56a6a2d`. Completed the climb in Chrome, studied the summit, input and roster, and retained the supplied models, dragon anatomy, bonds and notices.
+- Completed the summit lesson, mounted flight and landing, simultaneous flag and egg match, rescue, first lightning strike, Athebyne deployment, both endings and decision replay. See [DESIGN.md](DESIGN.md).
+- Added the eleven-pair gallery, practice and drills, settings, [sound mix](SOUND.md), interrupted download recovery, projected shadows, touch layout checks and opening scene warm-up.
 
-The supplied summit now leads into the mount and a free bank over the original course. The chase camera, 120 Hz controls, altitude, terrain and storage tests work offline. The title and lesson use a dedicated sound mix. Check the built flight with `node scripts/flight-check.mjs`.
+## Browser Checks
 
-## Flag and Egg
+Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome for the desktop paths. Add `--phone` to the rescue, border, battle, practice, roster and options checks for landscape touch. The browser tests use fresh profiles. The deterministic scenarios control animation time and send input through the browser.
 
-The two squads now fly independently. The red pennants, relay calls and interception controls work from the opening formation through the return of the egg. Run `node scripts/match-check.mjs` after building to play a win, a loss and two retries in Chrome. The story rescue comes next.
+| Script | Coverage |
+| --- | --- |
+| `flight-check` | Summit, climb, dive, pause and surge |
+| `match-check` | Exchange, interception, feint, signal, win, capture and retry |
+| `rescue-check` | Failed rescue, saved retry, dive, catch, charge, collapse and egg return |
+| `border-check` | Night orders, wards, fliers, empty outpost, Eltuval and replay |
+| `battle-check` | Loss and victory at Resson, guided strike and evacuation |
+| `practice-check` | Drills, summit approach and takeoff |
+| `roster-check` | Portraits, 3D inspection, every rideable pair and selection isolation |
+| `options-check`, `layout-check` | Preferences, input guides, credits, small screens and tap targets |
+| `gamepad-check` | Standard browser Gamepad API with a simulated controller |
+| `recovery-check` | Broken transfers, retry, blocked storage and Gauntlet save isolation |
+| `smoke` | Real-time reload, handoff, output audio, pause and saved match. Also supports `--webkit` and `--firefox` with installed Playwright browsers |
+| `measure` | Unmodified frame intervals on desktop and a landscape touch viewport. Writes JSON under `.work/perf/` |
 
-The original score and flight effects are documented in [SOUND.md](SOUND.md). The mixer starts on a user gesture and defers the sound files until needed.
+## Release Order
 
-## Rescue
+The source remote is the private `KrishMehta/war-games` repository. The game and router have separate Vercel projects. Validate the game alias with `scripts/release-check.mjs` before deploying the router. Use `URL=https://krishvmehta.com/war-games` for live smoke and timing checks.
 
-Story mode saves the attacking formation. Resume it from Continue story, call Andarna, dive under Liam, catch him and align a separate lightning strike. The courier must still reach the moving flag. The standalone alternate match retains the original clear-the-watch rule.
-
-The keyboard and landscape touch runs in `node scripts/rescue-check.mjs` and `node scripts/rescue-check.mjs --phone` cover a missed rescue, retry, refresh, successful dive, strike and return. The next story checkpoint is the night alarm.
-
-## Final Deployment
-
-The night departure, lake meeting and empty Athebyne garrison lead to a saved decision. Run `node scripts/border-check.mjs` and `node scripts/border-check.mjs --phone` to reload the decision, reach Eltuval and return to Athebyne. The defense route uses the same frontier and the street leading to the silver mine.
-
-The Resson defense now plays through to the mine and returns to the saved decision. `node scripts/battle-check.mjs` and its `--phone` run play both the loss and the successful defense. Verify the rendered road in `.work/battle/crossing.jpg` and the guided bolt in `.work/battle/aim.jpg`. Flight practice, roster, settings and release follow.
-
-## Flight Field
-
-Run `node scripts/practice-check.mjs` with and without `--phone` to verify the handoffs, power dive, summit circuit and rescue drill. The landing key is `L` on keyboards and L3 on gamepads. Hold the brake inside 140 m. The roster and settings are next.
-
-`node scripts/roster-check.mjs` and its `--phone` run inspect every supplied portrait, rider and mount, visit each free flight and alternate match, and check that the saved selection stays separate from story mode. `node scripts/measure.mjs` records frame intervals for the opening contest and Resson on both displays in `.work/perf/`.
-
-## Controls and Recovery
-
-`node scripts/options-check.mjs` covers pause and all saved settings. The gamepad script drives the browser Gamepad API through a complete story match. `node scripts/recovery-check.mjs` deliberately breaks downloads in new Chrome profiles, verifies retries and checks that the two Gauntlet keys are preserved.
-
-GitHub confirmed `KrishMehta/war-games` is private. Verify the separate production build with `node scripts/release-check.mjs <game-url>` before changing the router.
+The router’s pre-release baseline includes 48 paths, 18 additional route checks and desktop and phone captures. Run the router post-deployment checks against that baseline. Leave the homepage, The Gauntlet and the portfolio unchanged.
