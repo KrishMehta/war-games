@@ -26,6 +26,11 @@ import { touchdown } from './touchdown';
 import { Streams } from './streams';
 import { type Stage, createStage, rendererFor } from './stage';
 
+export function initialQuality(setting: string, compact: boolean) {
+  if (setting === 'high') return compact ? 2 : 3;
+  return compact || setting === 'low' ? 0 : 2;
+}
+
 export class View {
   readonly lens = new Chase();
   readonly grade: Grade;
@@ -51,9 +56,8 @@ export class View {
   private snap = true;
 
   static async create(canvas: HTMLCanvasElement, progress: (n: number) => void, setting: string) {
-    const low = setting === 'low' || (setting === 'auto' && matchMedia('(pointer:coarse)').matches);
-    const q = low ? 0 : 2;
-    const renderer = rendererFor(canvas, q);
+    const q = initialQuality(setting, matchMedia('(pointer:coarse)').matches);
+    const renderer = rendererFor(canvas, setting !== 'low');
     setRiderTextureQuality(q);
     const [stage, flock] = await Promise.all([createStage(renderer, q, progress), Flock.create(new T.Scene())]);
     stage.scene.add(flock.root);
@@ -80,8 +84,9 @@ export class View {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    const cap = this.small ? 1160 : (this.quality === 2 ? 2070 : 1640);
-    const ratio = Math.min(devicePixelRatio, cap / Math.max(w, h)) * this.scale;
+    const cap = this.small ? (this.quality >= 2 ? 1480 : 1160) : [1440, 1640, 2070, 2680][this.quality];
+    const density = this.quality === 3 ? Math.max(1.24, devicePixelRatio) : devicePixelRatio;
+    const ratio = Math.min(density, cap / Math.max(w, h)) * this.scale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.lens.resize(w, h);
@@ -89,7 +94,8 @@ export class View {
 
   qualityMode(setting: string) {
     this.policy = setting;
-    this.quality = setting === 'high' || (!this.small && setting === 'auto') ? 2 : 0;
+    this.quality = initialQuality(setting, this.small);
+    this.budget.length = 0;
     this.scale = 1;
     this.stage.setQuality(this.quality);
     setRiderTextureQuality(this.quality);
@@ -176,8 +182,7 @@ export class View {
       lens.chase(dt, f, this.land, reduced, this.snap);
     }
     this.snap = start || !!close;
-    stage.portrait(stand ? f.index : -1, title || start || (!!display && !stand));
-    stage.darken(darkness);
+    stage.light(stand ? f.index : -1, title || start || (!!display && !stand), darkness);
     flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
       battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance, stand);

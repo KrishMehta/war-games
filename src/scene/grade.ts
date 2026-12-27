@@ -10,29 +10,37 @@ const fullscreen = /*glsl*/ `
 varying vec2 vUv;
 void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}
 `;
-const blur = /*glsl*/ `
+// Low-pass before each reduction so a white-hot spark doesn't skip between
+// samples. The first pass has a soft knee in brightness, preserving hue.
+const reduce = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D source;
-uniform vec2 stepSize;
-uniform float cut;
-vec3 sampleLuma(vec2 t){
- vec3 value=texture2D(source,t).rgb;
- return mix(value,max(value-.56,vec3(0.)),cut);
+uniform vec2 pixel;
+uniform bool extract;
+vec3 highlight(vec2 delta) {
+  vec3 c=texture2D(source,vUv+delta*pixel).rgb;
+  if(!extract) return c;
+  float energy=max(c.r,max(c.g,c.b));
+  float knee=clamp(energy-.45,0.,.57);
+  float amount=max(knee*knee/.95,energy-.67);
+  return c*(min(7.5,amount)/max(.0001,energy));
 }
 void main(){
- vec3 sum=sampleLuma(vUv)*.18;
- for(int i=1;i<=5;i++){
-    float n=float(i);
-    vec2 o=stepSize*n;
-    sum+=(sampleLuma(vUv+o)+sampleLuma(vUv-o))*.18*exp(-n*n*.1);
- }
- gl_FragColor=vec4(sum,1.);
+  vec3 sum=.25*highlight(vec2(0.));
+  sum+=.125*(highlight(vec2(-.71,-.71))+highlight(vec2(.71,-.71))
+            +highlight(vec2(-.71,.71))+highlight(vec2(.71,.71)));
+  sum+=.0625*(highlight(vec2(-1.52,0.))+highlight(vec2(1.52,0.))
+             +highlight(vec2(0.,-1.52))+highlight(vec2(0.,1.52)));
+  gl_FragColor=vec4(sum,1.);
 }`;
 const finish = /*glsl*/ `
 varying vec2 vUv;
 uniform sampler2D radiance;
 uniform sampler2D surface;
-uniform sampler2D bloom;
+uniform sampler2D halo;
+uniform sampler2D glow;
+uniform sampler2D mistGlow;
+uniform float night;
 uniform vec2 lens;
 uniform vec2 pixel;
 uniform vec2 frustum;
@@ -53,9 +61,9 @@ float noise(vec2 uv){return fract(52.982*fract(dot(uv,vec2(.06711056,.00583715))
 float occlusion(float z, float randomness){
  vec3 p=at(vUv,z);
  vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
- if(z>51.||strength<.1)return 1.;
+ if(z>214.||strength<.1)return 1.;
  float nearModel=step(.001,portrait)*(1.-smoothstep(4.5,5.8,z));
- float reach=mix(.44,.062,nearModel);
+ float reach=mix(.49+.018*max(0.,z-35.),.062,nearModel);
  vec2 radius=min(vec2(.14),vec2(reach)/(z*frustum));
  float n=randomness*6.283;
  vec2 dir=vec2(sin(n),cos(n));
@@ -66,10 +74,11 @@ float occlusion(float z, float randomness){
    vec3 off=at(uv,zAt(uv))-p;
    float dist=length(off);
    float lift=max(0.,dot(off,normal)/(dist+.001)-.11);
-   ambient+=lift*(1.-smoothstep(.018,.71-.571*nearModel,dist));
+   ambient+=lift*(1.-smoothstep(.021,reach*1.49,dist));
    dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
  }
- return clamp(1.-strength*ambient*.121,.52,1.);
+ float weight=1.-smoothstep(105.,214.,z);
+ return clamp(1.-strength*weight*ambient*.114,.54,1.);
 }
 // A shallow lens in the model viewer. Reject taps on the rider so a bright
 // sky cannot smear a dark strand of hair or a blade across the silhouette.
@@ -91,31 +100,53 @@ vec3 rackFocus(vec3 sharp,float z,float seed){
  }
  return sum/weight;
 }
+// Local luminance contrast, bounded by the centre colour. Strong edges
+// (horns on sky, pennant on stone) and the rider's face stay untouched.
+vec3 detail(vec3 c, float z) {
+ if(portrait>0.||z<1.) return c;
+ vec2 o=1.15*pixel;
+ vec3 mean=(texture2D(radiance,vUv+vec2(o.x,0.)).rgb+
+            texture2D(radiance,vUv-vec2(o.x,0.)).rgb+
+            texture2D(radiance,vUv+vec2(0.,o.y)).rgb+
+            texture2D(radiance,vUv-vec2(0.,o.y)).rgb)*.25;
+ vec3 luma=vec3(.2126,.7152,.0722);
+ float l=dot(c,luma);
+ float contrast=(l-dot(mean,luma))/(l+.035);
+ float limit=1.-smoothstep(.23,.7,abs(contrast));
+ return c*(1.+.29*contrast*limit);
+}
 void main(){
  float z=zAt(vUv);
  float r=noise(gl_FragCoord.xy);
  vec3 value=rackFocus(texture2D(radiance,vUv).rgb,z,r);
  float contact=occlusion(z,r);
  float sitter=step(.001,portrait)*(1.-smoothstep(3.5,5.5,z));
- value*=mix(contact,.27+.73*contact,sitter);
+ value=detail(value,z)*mix(contact,.27+.73*contact,sitter);
  value=scatterLight(value,z);
- value+=texture2D(bloom,vUv).rgb*.21;
+ vec3 bloom=texture2D(halo,vUv).rgb*.077+texture2D(glow,vUv).rgb*.107+texture2D(mistGlow,vUv).rgb*.146;
+ value+=bloom*(1.-.47*sitter);
  vec2 d=(vUv-sunScreen.xy)*vec2(aspect,1.);
  float radius=length(d);
- float halo=exp(-radius*4.)*.077+exp(-radius*10.)*.114;
- vec3 amb=vec3(1.0,.56,.27);
- value+=amb*(halo*sunScreen.z)*(.34+.66*smoothstep(1.,22.,z));
- // Gold highlights and blue-grey negative fill. Preserve the skin midtones.
+ float warmth=exp(-radius*4.)*.041+exp(-radius*12.)*.082;
+ // Sample the actual low-frequency light at the sun's position. A cliff
+ // crossing the sun cuts the glare, even during the launch camera sweep.
+ float visible=clamp(texture2D(mistGlow,clamp(sunScreen.xy,vec2(.0),vec2(1.))).r*1.5,0.,1.);
+ value+=vec3(1.,.57,.252)*warmth*sunScreen.z*visible*(.28+.72*smoothstep(1.,26.,z));
+
  float lum=dot(value,vec3(.2126,.7152,.0722));
- float low=1.-smoothstep(0.,.3,lum);
- value=mix(vec3(lum),value,mix(1.035,.944,sitter));
- value*=mix(mix(vec3(1.079,1.012,.941),vec3(.81,.942,1.12),low),vec3(1.,.984,.965),sitter*.78);
- value+=vec3(.002,.003,.005)*low;
- value*=1.+.09*smoothstep(.1,.82,lum);
+ float low=1.-smoothstep(.01,.26,lum);
+ float near=1.-smoothstep(26.,116.,z);
+ float fill=1.+(.15*near+.35*night)*low;
+ value=mix(vec3(lum),value,mix(1.052,.952,sitter));
+ vec3 cold=mix(vec3(.892,.996,1.094),vec3(.924,1.,1.024),night);
+ vec3 hot=mix(vec3(1.095,1.022,.934),vec3(1.016,.997,1.014),night);
+ value*=mix(mix(hot,cold,low)*fill,vec3(1.,.984,.965),sitter);
+ value+=vec3(.0018,.0026,.0035)*low;
+ value*=1.+.07*smoothstep(.078,.8,lum);
  gl_FragColor=vec4(max(vec3(0.),value),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
- gl_FragColor.rgb=(gl_FragColor.rgb-.33)*mix(1.058,.995,sitter)+.33+vec3((r-.5)*.008);
+ gl_FragColor.rgb=(gl_FragColor.rgb-.3)*mix(1.052,.995,sitter)+.3+vec3((r-.5)*.005);
 }`;
 
 function pass(fragmentShader: string, uniforms: Record<string, T.IUniform>) {
@@ -137,18 +168,21 @@ export class Grade {
     depthBuffer: true,
     depthTexture: new T.DepthTexture(2, 2, T.UnsignedIntType)
   });
-  private readonly x = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
-  private readonly y = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
-  private readonly blur = pass(blur, {
+  private readonly glow = Array.from({ length: 5 }, () =>
+    new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false }));
+  private readonly reduce = pass(reduce, {
     source: { value: this.hdr.texture },
-    stepSize: { value: new T.Vector2() },
-    cut: { value: 1 }
+    pixel: { value: new T.Vector2() },
+    extract: { value: true }
   });
   private readonly grade = pass(finish, {
     radiance: { value: this.hdr.texture },
     surface: { value: this.hdr.depthTexture },
     mist: { value: null },
-    bloom: { value: this.y.texture },
+    halo: { value: this.glow[1].texture },
+    glow: { value: this.glow[2].texture },
+    mistGlow: { value: this.glow[4].texture },
+    night: { value: 0 },
     lens: { value: new T.Vector2() },
     pixel: { value: new T.Vector2() },
     frustum: { value: new T.Vector2() },
@@ -170,7 +204,7 @@ export class Grade {
     this.model = new T.Mesh(new T.PlaneGeometry(2, 2), this.grade);
     this.model.frustumCulled = false;
     this.output.add(this.model);
-    this.blur.toneMapped = false;
+    this.reduce.toneMapped = false;
   }
 
   render(scene: T.Scene, camera: T.PerspectiveCamera, q: number, portrait = 0, night = 0) {
@@ -181,8 +215,7 @@ export class Grade {
         this.fog?.dispose();
         this.fog = undefined;
         this.hdr.dispose();
-        this.x.dispose();
-        this.y.dispose();
+        for (const level of this.glow) level.dispose();
         this.allocated = false;
       }
       renderer.render(scene, camera);
@@ -198,8 +231,12 @@ export class Grade {
       if (this.hdr.samples !== samples && this.hdr.width === w && this.hdr.height === h) this.hdr.dispose();
       this.hdr.setSize(w, h);
       this.hdr.samples = samples;
-      this.x.setSize(Math.max(1, Math.floor(w / 5)), Math.max(1, Math.floor(h / 5)));
-      this.y.setSize(this.x.width, this.x.height);
+      let width = w, height = h;
+      for (const level of this.glow) {
+        width = Math.max(1, Math.ceil(width / 2));
+        height = Math.max(1, Math.ceil(height / 2));
+        level.setSize(width, height);
+      }
     }
     renderer.setRenderTarget(this.hdr);
     renderer.render(scene, camera);
@@ -211,19 +248,19 @@ export class Grade {
     renderer.setRenderTarget(this.fog.filtered);
     renderer.render(this.output, this.screen);
     this.grade.uniforms.mist.value = this.fog.filtered.texture;
-    this.model.material = this.blur;
-    const u = this.blur.uniforms;
-    u.source.value = this.hdr.texture;
-    u.cut.value = 1;
-    u.stepSize.value.set(1.3 / this.x.width, 0);
-    renderer.setRenderTarget(this.x);
-    renderer.render(this.output, this.screen);
-    u.source.value = this.x.texture;
-    u.cut.value = 0;
-    u.stepSize.value.set(0, 1.3 / this.x.height);
-    renderer.setRenderTarget(this.y);
-    renderer.render(this.output, this.screen);
+    this.model.material = this.reduce;
+    const u = this.reduce.uniforms;
+    let source = this.hdr;
+    for (const level of this.glow) {
+      u.source.value = source.texture;
+      u.extract.value = source === this.hdr;
+      u.pixel.value.set(1 / source.width, 1 / source.height);
+      renderer.setRenderTarget(level);
+      renderer.render(this.output, this.screen);
+      source = level;
+    }
     const g = this.grade.uniforms;
+    g.night.value = night;
     g.portrait.value = portrait;
     g.aspect.value = camera.aspect;
     g.pixel.value.set(1 / w, 1 / h);
