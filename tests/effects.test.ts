@@ -8,7 +8,10 @@ import { Lightning } from '../src/scene/bolt';
 import { Fall } from '../src/scene/keep-fall';
 import { masonry } from '../src/scene/keep-masonry';
 import { Streams } from '../src/scene/streams';
+import { idle } from '../src/sim/flight';
 import { Ground } from '../src/sim/land';
+import { Sortie } from '../src/sim/play';
+import { BattleLesson } from '../src/tutorial/battle';
 import { spire } from '../src/sim/rescue';
 
 test('the steered tip touches the sight at the lock threshold on either screen and clears after a miss', () => {
@@ -37,6 +40,33 @@ test('the steered tip touches the sight at the lock threshold on either screen a
   bolt.update(0, target, camera, false, false);
   assert.ok(bolt.root.visible && bolt.root.quaternion.equals(new T.Quaternion()));
   assert.equal(bolt.root.position.distanceTo(target), 0);
+});
+
+test('vertical corrections move the bolt in the direction taught by the battle lesson', () => {
+  const battle = new Sortie('resson', new Ground(new Int16Array(321 ** 2)), 0, 13).battle!;
+  const bolt = new Lightning(new T.Scene()), camera = new T.PerspectiveCamera(51, 1.6, 0.17, 4600);
+  const lesson = new BattleLesson();
+  camera.position.set(34, -23, -176);
+  camera.lookAt(battle.target.x, battle.target.y, battle.target.z);
+  camera.updateMatrixWorld();
+  const read = () => {
+    bolt.update(-1, battle.target, camera, false, false, undefined, battle);
+    const mesh = bolt.root.children[0] as T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>;
+    const tip = mesh.material.uniforms.aim.value;
+    return bolt.root.localToWorld(new T.Vector3(tip.x, tip.y, 0)).project(camera).y;
+  };
+  for (const sign of [1, -1]) {
+    battle.frozen = 6;
+    battle.arc = { x: 0, y: sign * 0.51 };
+    const prompt = lesson.step(battle, new Set());
+    assert.equal(prompt?.control, sign > 0 ? 'lift' : 'dive');
+    const before = read();
+    assert.ok(sign * before < 0);
+    for (let i = 0; i < 44; i++) battle.tick(1 / 120, { ...idle, lift: sign });
+    const after = read();
+    assert.ok(sign * (after - before) > 0 && battle.centered);
+    assert.equal(lesson.step(battle, new Set())?.id, 'release-fork');
+  }
 });
 
 test('the full brood and mount share one breath draw and release the reflected light on interruption', () => {

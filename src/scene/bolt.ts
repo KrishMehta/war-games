@@ -270,7 +270,9 @@ export class Lightning {
     const depth = 15;
     this.root.position.set(0, 0, -depth).applyQuaternion(camera.quaternion).add(camera.position);
     const radius = 2 * depth * 0.086 / (0.245 * camera.projectionMatrix.elements[5]);
-    u.aim.value.set(guide.arc.x, guide.arc.y).multiplyScalar(radius);
+    // Arc Y is screen-down. Three's camera-local Y is screen-up, so
+    // positive lift must carry the bolt upward for either control mapping.
+    u.aim.value.set(guide.arc.x, -guide.arc.y).multiplyScalar(radius);
     this.light.position.copy(guide.target);
     this.light.position.y += 1.44;
     this.light.intensity = (guide.centered ? 16 : 2) * (reduced ? 0.32 : 1);

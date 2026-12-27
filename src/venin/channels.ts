@@ -41,8 +41,14 @@ const fragment = /* glsl */ `
     float wisp=1.-smoothstep(.002,.073+feather*.24,thread);
     float power=.97*core+.21*haze+.18*wisp*(.84+.51*ripple);
     gl_FragColor=vec4(colour.rgb,colour.a*power);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    #ifdef TONE_MAPPING
+      // Direct rendering adds the filament after conversion to the display
+      // colour space. Keep its red and blue ends visible without HDR bloom.
+      gl_FragColor.rgb=sqrt(clamp(colour.rgb*.27,0.,1.));
+      gl_FragColor.a=min(.89,gl_FragColor.a*2.84);
+    #else
+      #include <colorspace_fragment>
+    #endif
   }
 `;
 
