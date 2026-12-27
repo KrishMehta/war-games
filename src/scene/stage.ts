@@ -180,14 +180,14 @@ export async function createStage(renderer: T.WebGLRenderer, q: number, progress
     course.update(t, wind, camera, sun);
     world.update(dt, t, camera);
   };
-  const light = (index: number, summit: boolean, darkness: number) => {
+  const light = (index: number, summit: boolean, darkness: number, veil: number) => {
     const pose = summit ? -2 : index;
     if (pose !== sitting) {
       sitting = pose;
       fitShadows();
     }
     world.night.value = darkness;
-    lighting.illuminate(sitting, darkness);
+    lighting.illuminate(sitting, darkness, veil);
   };
   return { scene, course, world, kit, sun, update, escarpment, setQuality, light };
 }

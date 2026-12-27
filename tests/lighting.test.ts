@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DirectionalLight, FogExp2, HemisphereLight, Scene, Vector3 } from 'three';
+import { DirectionalLight, FogExp2, HemisphereLight, Scene, Texture, Vector3 } from 'three';
 
 import { stageLight } from '../src/scene/lighting';
+import { wardLight, Wards } from '../src/scene/wards';
+import { wards } from '../src/sim/posts';
 import { moonlight, sunlight } from '../src/world/light';
 
 function fixture() {
@@ -54,4 +56,35 @@ test('shadow pixels stay registered as the camera moves, by daylight and by moon
     assert.ok(Math.abs(Math.round(movement.x) - movement.x) < .00001);
     assert.ok(Math.abs(Math.round(movement.y) - movement.y) < .00001);
   }
+});
+
+test('the glow peaks at the physical boundary and does not linger in daylight', () => {
+  const scene = fixture();
+  scene.illuminate(-1, 1);
+  const moon = scene.state();
+  assert.equal(wardLight(wards, false), 1);
+  assert.equal(wardLight(wards + 126, false), 0);
+  assert.equal(wardLight(wards - 139, false), 0);
+  assert.ok(wardLight(wards, true) < .5);
+  scene.illuminate(-1, 1, wardLight(wards, false));
+  assert.ok(scene.state().rim[0] > moon.rim[0]);
+  scene.illuminate(-1, 1);
+  assert.deepEqual(scene.state(), moon);
+});
+
+test('the reduced crossing holds the curtain and hides the near particles', () => {
+  const barrier = new Wards(new Texture());
+  const f = new Vector3(11, 100, wards + 52);
+  const children = barrier.root.children;
+  barrier.update(7, f, f, true, false, 2);
+  assert.ok(children.every(child => child.visible));
+  barrier.update(8, f, f, true, true, 0);
+  assert.equal(children.filter(c => c.visible).length, 1);
+  const main = children.find(c => c.visible) as import('three').Mesh;
+  assert.equal(main.type, 'Mesh');
+  const material = main.material as import('three').ShaderMaterial;
+  assert.equal(material.uniforms.time.value, 0);
+  assert.equal(material.uniforms.crossing.value.z, 52);
+  barrier.update(9, f, f, false, false, 2);
+  assert.ok(!barrier.root.visible);
 });

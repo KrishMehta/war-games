@@ -2,13 +2,14 @@ import * as T from 'three';
 
 import { mix, PI, TAU, type Point } from '../sim/course';
 import { type Ground } from '../sim/land';
-import { belfries, forts, headquarters, wards } from '../sim/posts';
+import { belfries, forts, headquarters } from '../sim/posts';
 import { alpineLake } from '../world/lake';
 import type { Air } from './air';
 import { facade, Lodge } from './keep-masonry';
 import { rockMaterial } from './keep-rock';
 import { random } from './kit';
 import type { Stage } from './stage';
+import { Wards } from './wards';
 
 const rock = 0, pale = 1, lamp = 2, slit = 3, glass = 4, slate = 5, door = 6, paving = 8;
 const black = 9, gold = 10, studs = 13, arch = 14, pennant = 18;
@@ -154,50 +155,6 @@ function fortSlope(p: Point, ground: Ground) {
   return geo;
 }
 
-function veil(stage: Stage) {
-  const fabric = new T.PlaneGeometry(2020, 784, 64, 14);
-  const material = new T.ShaderMaterial({
-    uniforms: { flow: { value: stage.world.flow }, t: { value: 0 } },
-    transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending,
-    vertexShader: /* glsl */ `
-      varying vec2 p;
-      uniform float t;
-      void main() {
-        p=position.xy;
-        vec3 v=position;
-        v.z+=sin(p.x*.035+t*.134)*3.6+sin(p.x*.075+.1*t-p.y*.004)*1.1;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float t;
-      uniform sampler2D flow;
-      varying vec2 p;
-      void main(){
-        vec2 q=vec2(p.x*.0038,p.y*.0019);
-        float h = p.y*.0033 + .11*sin(p.x*.023) + .064*cos(.063*p.x+t*.44);
-        float strength = texture2D(flow, vec2(q.x*.43+t*.003,q.y)).g;
-        float ribs = texture2D(flow, vec2(q.x*3.52+h*.17+t*.017,q.y*.25-t*.009)).r;
-        float knot = texture2D(flow, q*vec2(37.,1.3)+vec2(t*.033,q.y*.4-t*.18)).g;
-        float band = 1.-smoothstep(-.12,.42,abs(h-.23)-strength*.14);
-        float sheet = band*(.18+.34*knot+1.11*pow(ribs,2.))*(.37+strength);
-        float thread = exp(-abs(h-.28+strength*.3)*71.)*(.7+.3*ribs);
-        vec3 light = mix(vec3(.15,.62,1.24), vec3(.56,.32,.82), smoothstep(.2,.48,h));
-        light*=sheet*.38+thread*.49;
-        float rune = abs(fract((p.x+42.)/106.)-.5);
-        float glyph = abs((p.y-61.)/155.);
-        float diamond = min(abs(rune+glyph-.181),abs(rune+glyph-.117));
-        light+=vec3(.79,.613,.33)*(1.-smoothstep(.0001,.01,diamond))*(1.3-ribs);
-        gl_FragColor = vec4(light, .59);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-  });
-  const mesh = new T.Mesh(fabric, material);
-  mesh.name = 'Southeastern wards';
-  mesh.position.set(0, 15, wards);
-  return mesh;
-}
-
 export class Forts {
   readonly root = new T.Group();
   private curtain;
@@ -210,8 +167,8 @@ export class Forts {
     const bed = rockMaterial(stage.kit.mat.strata,this.stone.uniforms.weatherTime);
     bed.uniforms.night = stage.world.night;
     bed.side = T.DoubleSide;
-    this.curtain = veil(stage);
-    this.root.add(alpineLake(stage.scene, land), this.curtain);
+    this.curtain = new Wards(stage.world.flow);
+    this.root.add(alpineLake(stage.scene, land), this.curtain.root);
     for (const p of forts) {
       const g = new T.Mesh(garrison(p === headquarters),this.stone);
       const slope = new T.Mesh(fortSlope(p,land),bed);
@@ -222,9 +179,8 @@ export class Forts {
     stage.scene.add(this.root);
   }
 
-  update(t: number, camera: T.PerspectiveCamera, air: Air, night: boolean) {
-    this.curtain.visible = night && camera.position.z > wards - 250;
-    this.curtain.material.uniforms.t.value = t;
+  update(t: number, camera: T.PerspectiveCamera, air: Air, night: boolean, rider: Point, reduced: boolean, quality: number) {
+    this.curtain.update(t, camera.position, rider, night, reduced, quality);
     this.stone.uniforms.weatherTime.value = t;
     const p = headquarters;
     if (camera.position.distanceTo(p)>610) return;

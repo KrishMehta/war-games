@@ -24,18 +24,20 @@ const portraitLight = [
 const daylight = new Color(0xffdb9f), moon = new Color(0xb4dfff);
 const dusk = new Color(0x49577b), silver = new Color(0xc4e2ff);
 const ambient = new Color(0x89b9ee), earth = new Color(0x45658a);
+const wardGlow = new Color(0x62ffe6);
 const moonSpin = Math.atan2(moonlight.x, moonlight.z) - Math.atan2(sunlight.x, sunlight.z);
 
 export function stageLight(scene: Scene, sun: DirectionalLight, rim: DirectionalLight, hemi: HemisphereLight) {
   const base = scene.environmentIntensity;
   const key = sunlight.clone();
   const right = new Vector3(), up = new Vector3();
-  let last = NaN, phase = NaN;
+  let last = NaN, phase = NaN, reflected = NaN;
 
   // Rebuild all lights together when leaving an inspection or the night
   // crossing. Neither the sitter's key nor the night fog should leak out.
-  function illuminate(pose: number, darkness: number) {
-    if (last === pose && phase === darkness) return;
+  function illuminate(pose: number, darkness: number, veil = 0) {
+    if (last === pose && phase === darkness && reflected === veil) return;
+    reflected = veil;
     last = pose;
     phase = darkness;
     const night = MathUtils.smoothstep(darkness, .34, 1);
@@ -66,6 +68,12 @@ export function stageLight(scene: Scene, sun: DirectionalLight, rim: Directional
       rim.color.setHex(summit ? 0xfff0dc : 0xc6e3ff).lerp(silver, darkness);
       rim.intensity = (summit ? 1.94 : 1.21) * (1 - .16 * darkness);
       hemi.intensity = (summit ? 1.46 : 1.55) * (1 - .31 * darkness);
+      if (veil > 0) {
+        rim.color.lerp(wardGlow, veil);
+        rim.intensity += 3.45 * veil;
+        hemi.color.lerp(wardGlow, .74 * veil);
+        hemi.intensity += 1.23 * veil;
+      }
     }
     right.crossVectors(Object3D.DEFAULT_UP, key).normalize();
     up.crossVectors(key, right);

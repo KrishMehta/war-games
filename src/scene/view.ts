@@ -26,6 +26,7 @@ import { Rigging } from './rigging';
 import { touchdown } from './touchdown';
 import { Streams } from './streams';
 import { type Stage, createStage, rendererFor } from './stage';
+import { wardLight } from './wards';
 
 export function initialQuality(setting: string, compact: boolean) {
   if (setting === 'high') return compact ? 2 : 3;
@@ -183,7 +184,8 @@ export class View {
       lens.chase(dt, f, this.land, reduced, this.snap);
     }
     this.snap = start || !!close;
-    stage.light(stand ? f.index : -1, title || start || (!!display && !stand), darkness);
+    stage.light(stand ? f.index : -1, title || start || (!!display && !stand), darkness,
+      run.mode === 'night' ? wardLight(f.z, reduced) : 0);
     flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
       battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance, stand);
@@ -215,7 +217,7 @@ export class View {
     if (this.forts) this.forts.root.visible = this.land.frontier;
     if (this.land.frontier) {
       this.forts ??= new Forts(stage, this.land);
-      this.forts.update(clock, camera, this.air, run.mode === 'night');
+      this.forts.update(clock, camera, this.air, run.mode === 'night', f, reduced, this.quality);
       this.town ??= new Resson(stage, this.land);
       this.town.update(clock, camera, this.air, battle?.progress ?? [-1, -1, -1],
         battle ? 0.63 + battle.alive * 0.09 : border?.waiting ? 0.7 : run.mode === 'eltuval' ? 1 : 0.07);
