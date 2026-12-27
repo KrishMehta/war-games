@@ -200,7 +200,7 @@ export function leg(s: Studio, u: number, front: boolean) {
         );
     },
     bind,
-    { sub: full ? 3 : 1, ridge: 0.039, shape: 0.932, axis: V(0, 0, 1), scale: 0.51 }
+    { sub: full ? 4 : 1, ridge: 0.026, shape: 0.932, axis: V(0, 0, 1), scale: 0.54, followSkin: full }
   );
   toes(s, ...foot, paw, front, u);
   if (full) {
@@ -284,5 +284,5 @@ export function leg(s: Studio, u: number, front: boolean) {
     );
   }
   const rest = [shoulder, elbow, wrist, paw].map(j => art.bones[j].position.clone());
-  return { front, u, shoulder, elbow, wrist, paw, rest, foot };
+  return { front, u, shoulder, elbow, wrist, paw, rest, foot, step, span };
 }

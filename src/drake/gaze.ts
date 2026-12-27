@@ -48,8 +48,8 @@ export function gaze(s: Studio, side: number) {
           : 0.562;
   const heightAt = (x: number, sign: number) =>
     Math.max(0.0001, 1 - x * x) ** (young ? 0.621 : 0.68) * (sign > 0 ? open : young ? 0.94 : 0.965);
-  const w = full ? 58 : 8,
-    h = full ? 32 : 4;
+  const w = full ? 32 : 8,
+    h = full ? 16 : 4;
   const iris = new Color(spec.iris),
     tone = new Color();
   for (let i = 0; i <= h; i++) {
@@ -59,22 +59,9 @@ export function gaze(s: Studio, side: number) {
         y = heightAt(x, v) * v;
       const a = x * (young ? 1.154 : 1.796) + (young ? 0.178 : 0.26),
         b = y * (young ? 0.978 : 0.895) + 0.051 * x + 0.031;
-      const radius = Math.hypot(a, b),
-        angle = Math.atan2(b, a);
-      const pupil = Math.sqrt((a / (young ? 0.513 : 0.222)) ** 2 + (b / 0.938) ** 2) + Math.abs(a) * 0.37;
-      const fibre = 0.793 + 0.229 * Math.sin(49 * angle + radius * 3) + 0.14 * Math.cos(73 * angle - 6 * radius);
-      const pigment = ease((pupil - 0.82) / 0.245) * (1 - ease((radius - 0.79) / 0.212));
-      const rim = (0.26 + 0.74 * ease((1 - Math.abs(v)) / 0.562)) * (0.145 + 0.83 * ease((0.752 - v) / 0.946));
-      const radiance = pigment * fibre * rim * (0.358 - 0.251 * b + 0.112 * Math.cos(15 * radius));
-      const sky = 0.071 * Math.exp(-((b - 0.32) ** 2) * 22) * (1.13 - 0.49 * Math.cos(a * 8 + v)) * rim;
-      const spark =
-        1.28 * Math.exp(-((a + 0.276 * side) ** 2 * 174 + (b - 0.169) ** 2 * 314)) +
-        0.19 * Math.exp(-((a - 0.136 * side) ** 2 * 321 + (b + 0.374) ** 2 * 346));
       if (full) {
-        tone.copy(iris).multiplyScalar(radiance);
-        tone.r += 0.005 + 0.64 * sky + spark * 1.36;
-        tone.g += 0.004 + 0.76 * sky + spark * 1.14;
-        tone.b += 0.003 + sky + spark;
+        s.cornea.push(a * side, b, v, young ? 1 : 0);
+        tone.copy(iris);
       } else
         tone
           .copy(iris)
@@ -84,7 +71,7 @@ export function gaze(s: Studio, side: number) {
           );
       // At flight distance the eye itself folds into the skin, replacing the lids.
       const depth = full ? 0 : 0.056 - 0.136 * (x ** 6 + v ** 6);
-      const k = fire.add(V(...place(1.025 * x, 1.058 * y, depth)), tone, lid, j / w, i / h);
+      const k = fire.add(V(...place(1.025 * x, 1.058 * y, depth)), tone, lid, a * side, b);
       if (i && j) patch(fire, k, w, side > 0);
     }
   }

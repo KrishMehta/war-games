@@ -95,10 +95,27 @@ export function skin(material: MeshStandardMaterial) {
 export function trainingKit(material: MeshStandardMaterial) {
   material.customProgramCacheKey = () => 'rider-kit';
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
+    const collar = 'varying float upperLeather;\n';
+    shader.vertexShader = collar + shader.vertexShader.replace(
+      '#include <begin_vertex>', `
+        #include <begin_vertex>
+        upperLeather = smoothstep(1.19, 1.43, position.y);
       `
+    );
+    shader.fragmentShader = collar + shader.fragmentShader
+      .replace('#include <metalnessmap_fragment>', `
+        #include <metalnessmap_fragment>
+        // The insignia is braided gilt over a woven backing. A little
+        // diffuse reflection keeps the strands visible in open shade.
         vec2 st = vMapUv;
+        float insignia = step(.5, st.x) * step(.5, st.y) * step(st.y, .875);
+        float gilt = insignia * smoothstep(.092, .364, sampledDiffuseColor.r);
+        metalnessFactor = mix(metalnessFactor, .48, gilt);
+        roughnessFactor = mix(roughnessFactor, .454, gilt);
+      `)
+      .replace(
+        '#include <opaque_fragment>',
+        `
         float matte = step(.5,st.x)*step(st.x,.75)*step(.25,st.y)*step(st.y,.5);
         float uncovered = matte*smoothstep(.065,.16,vColor.r);
         float leather = step(st.x,.5)*step(st.y,.5)
@@ -114,13 +131,27 @@ export function trainingKit(material: MeshStandardMaterial) {
         float grazing = pow(1.-abs(clamp(dot(normal,geometryViewDir),-1.,1.)),2.);
         float wet = 1.-smoothstep(.21,.63,roughnessFactor);
         vec3 overcast = vec3(.9,.95,1.)*(.002+.009*grazing);
-        vec3 cloth = totalDiffuse*(1.+.24*leather+.21*wool)
-                     + totalSpecular*(1.+.91*leather*(.4+wet))
-                     + overcast*(.46*wool+leather*(.61+wet));
+        // High points in the supplied leather grain polish smooth.
+        // Break up the broad highlight along the raised shoulder caps.
+        float grain = smoothstep(.22, .829, sampledDiffuseColor.g);
+        float crest = grazing * leather * (.42 + .58 * grain);
+        vec3 cloth = totalDiffuse*(1.+.31*leather+.28*wool+.42*gilt)
+                     + totalSpecular*(1.+.73*leather*(.4+wet)*(.63+.68*grain))
+                     + overcast*(.54*wool+leather*(.61+wet));
+        cloth += vec3(.019, .022, .026)*crest*(.63 + .37*elevation);
+        // Broaden the warm highlight across the rider's shoulder caps
+        // once each one is only a few pixels wide in the chase camera.
+        #if NUM_DIR_LIGHTS > 0
+          float distant = smoothstep(4.6, 17., length(vViewPosition));
+          float side = dot(nonPerturbedNormal, directionalLights[0].direction);
+          float facing = smoothstep(-.41, .74, side + .43 * elevation);
+          vec3 sun = directionalLights[0].color * vec3(.076, .063, .049);
+          cloth += sun * upperLeather * distant * leather * (.081 + .84 * grazing) * (.41 + .59 * facing);
+        #endif
         outgoingLight = mix(cloth,flesh,uncovered)+totalEmissiveRadiance;
         #include <opaque_fragment>
       `
-    );
+      );
   };
 }
 

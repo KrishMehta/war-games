@@ -144,25 +144,32 @@ export function spine(s: Studio) {
     const { w, place, v, b } = sample(t);
     const collar = ease((t - 12.18) / 4.2);
     const peak = height * (0.8 + rnd() * 0.35) * (0.42 + 0.62 * collar) * ease((t - 2.04) / 4);
+    const wear = Math.sin(6.73 * j + breadth);
+    const slant = sweep * (1 + 0.115 * Math.sin(2.38 * j));
     const r = Math.min(breadth * (0.104 + 0.027 * collar), w * 0.31);
     const at = (f: number, x: number): Ring => {
       const a = place(0, peak * (f - 0.093) - r * 0.49 * (1 - f));
-      const d = peak * sweep * (0.18 * f + 0.81 * f * f);
+      const d = peak * slant * (0.18 * f + 0.81 * f * f);
       return [Math.sin(j * 6.73) * 0.042 * f, a.y - d * v.y, a.z - d * v.z, r * x, r * 1.62 * x];
     };
     const path = full
-      ? [at(0, 1.06), at(0.22, 1), at(0.48, 0.731), at(0.75, 0.43), at(1, 0.025)]
+      ? [at(0, 1.037), at(0.17, 1.063), at(0.247, 0.94), at(0.47, 0.764), at(0.735, 0.441), at(1, 0.025)]
       : [at(-0.1, 1.2), at(0.46, 0.75), at(1, 0.04)];
     horn.sweep(
       path,
-      full ? 8 : 4,
-      f =>
-        ink
+      full ? 10 : 4,
+      (f, theta) => {
+        // Worn ridges along the exposed flanks, with a dark growth
+        // crease above the foot of each blade.
+        const fluting = Math.cos(4 * theta + 0.67 * f + wear * 0.49);
+        return ink
           .copy(back)
-          .lerp(rim, f * 0.91)
-          .lerp(end, ease((f - 0.79) * 4) * 0.62),
+          .lerp(rim, f * 0.92)
+          .lerp(end, (0.49 + 0.139 * wear) * ease((f - 0.58) * 2.455))
+          .multiplyScalar(0.918 + 0.14 * fluting - 0.29 * ease(1 - Math.abs(0.39 - f) * 7));
+      },
       b,
-      { shape: 0.83, ridge: 0.096 }
+      { shape: 0.81, ridge: 0.067, axis: V(0, 0, 1) }
     );
     const base = point(place(0)),
       p = point(vec(at(fins, 1)));
@@ -210,7 +217,7 @@ export function spine(s: Studio) {
         const t =
           (row > 2 ? 9.58 : 3.61) + ((j + 0.53 * (row % 2) + rnd() * 0.137) / (count - 0.4)) * (row > 2 ? 8.82 : 14.83);
         const a = (0.299 + row * 0.352 + 0.052 * Math.cos(t * 1.9 + row * 0.46) + rnd() * 0.051) * side;
-        const lift = (0.052 + 0.114 * ease((t - 11) / 5.31)) * (1.23 - row * 0.145) * Math.min(1, sample(t).w * 2);
+        const lift = (0.071 + 0.095 * ease((t - 11) / 5.31)) * (1.23 - row * 0.145) * Math.min(1, sample(t).w * 2);
         const width = 0.188 + rnd() * 0.08;
         const len = 0.48 + 0.25 * rnd();
         const value = 0.44 - rnd() * 0.17 + 0.07 * Math.sin(t * 0.9 + row);
@@ -222,13 +229,14 @@ export function spine(s: Studio) {
             const lateral = k / 2 - 1,
               u = Math.abs(lateral);
             const depth =
-              lift * (1 - 0.52 * u ** 1.43) * (1 - f ** 2) * [1, 0.925, 0.73, 0.32, 0][i] -
+              lift * (1 - 0.623 * u ** 1.08) * (1 - f ** 2) * [1, 0.925, 0.73, 0.32, 0][i] -
               0.03 * (i === 4 ? 2 : 1) * (0.5 + u);
             const theta = a + lateral * width * [0.028, 0.56, 0.957, 1, 0.69][i];
             const pigment = ink
               .copy(row >= 2 ? flank : back)
               .lerp(rim, value + 0.42 * (1 - f))
-              .multiplyScalar(1 - 0.24 * u - 0.41 * f);
+              .lerp(end, 0.132 * (1 - u) * (1 - f) ** 3)
+              .multiplyScalar(1.09 - 0.33 * u - 0.47 * f);
             const ix = hide.add(p.place(theta, depth), pigment, p.b, (k + row) * 0.047, (f * 0.32 + t) * 0.38);
             if (i && k) hide.quad(ix - 6, ix - 1, ix, ix - 5);
           }

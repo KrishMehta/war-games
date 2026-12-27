@@ -37,7 +37,9 @@ export function sweepTail(model: Beast, m: Motion) {
     const b = bones[tail[i]];
     b.rotation.set(
       0.039 + 0.051 * Math.cos(phase * 0.75 - i * 0.51),
-      (0.039 + 0.108 * k) * Math.sin(t * 1.98 - i * 0.66) - 0.103 * bank,
+      // The thick tail base passes between the tucked ankles. Transfer
+      // most of the lateral sweep to the free vertebrae beyond the feet.
+      (0.13 + ease((i - 1) / 3.6)) * ((0.039 + 0.108 * k) * Math.sin(t * 1.98 - i * 0.66) - 0.103 * bank),
       0.023 * Math.cos(lag)
     );
     if (!settle) continue;

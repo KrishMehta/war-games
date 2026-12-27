@@ -99,7 +99,7 @@ export function makeWing(s: Studio, u: number) {
         .lerp(dark, 0.12 + 0.47 * ease(t * 1.84))
         .lerp(scale, 0.4 * ease((Math.cos(a) - 0.46) * 2)),
     arm,
-    { sub: full ? 4 : 1, shape: 0.88, ridge: 0.024 }
+    { sub: full ? 5 : 1, shape: 0.88, ridge: 0.024, followSkin: full }
   );
   horn.sweep(
     [bone(3.573, 4.994, -0.42, 0.259), bone(3.84, 5.106, -0.686, 0.158), bone(4.382, 5.319, -1.347, 0.007)],
@@ -209,6 +209,29 @@ export function makeWing(s: Studio, u: number) {
           { sub: 3 }
         );
     }
+    if (full && j < 4) {
+      // Narrow, recurved shields overlap the proximal knuckles and
+      // catch the sky as the wrist pronates through the downstroke.
+      for (let i = 0; i < 3; i++) {
+        const t = 0.264 + 0.036 * i;
+        const atHeight = (offset: number, h: number, breadth: number): Ring => {
+          const p = at(t + offset);
+          return [p.x, p.y + h * r, p.z, breadth * r, 0.46 * breadth * r];
+        };
+        hide.sweep(
+          [
+            atHeight(-0.019, 0.473, 0.53),
+            atHeight(0, 0.838, 0.93),
+            atHeight(0.023, 1.044, 0.66),
+            atHeight(0.044, 1.273, 0.041)
+          ],
+          7,
+          f => shade.copy(hideTone).lerp(scale, ease(f)).lerp(light, 0.19 * f * f),
+          f => bind(t - 0.019 + 0.063 * f),
+          { shape: 0.802 }
+        );
+      }
+    }
     const tipPoint = q2
       .clone()
       .sub(at(0.92))
@@ -249,22 +272,29 @@ export function makeWing(s: Studio, u: number) {
   const tissue = dark.clone().lerp(web, 0.139),
     vein = tissue.clone().lerp(hideTone, 0.37);
   const scar = new T.Color(0xce9e85);
+  const membrane = { start: sail.pos.length / 3, coordinates: [] as number[] };
   const worn = spec.name === 'Tairn' || spec.name === 'Chradh';
   for (let j = 0; j < rays.length - 1; j++) {
     const a = rays[j],
       b = rays[j + 1];
-    const across = full ? 20 : 6,
+    const across = full ? 24 : 6,
       along = full ? 32 : 8;
     const scars = full && worn && u === 1 && (j === 2 || (spec.name === 'Tairn' && j === 1));
     const branches = Array.from({ length: 3 }, (_, i) => 0.236 + 0.171 * i + 0.018 * Math.sin(j * 5.64 + i));
     const curve = (t: number, k: number) => {
       const gap = clamp(Math.sin(k * PI));
-      const tear = worn && j === 3 ? 0.073 * ease(1 - 12 * Math.abs(k - (u > 0 ? 0.32 : 0.68))) : 0;
-      const chip = worn ? 0.023 * Math.sin(k * PI * 13 + j * 3.96 + u) * gap : 0;
-      const tt = t - t ** 5 * (gap ** 0.75 * split * (j === 4 ? 1.185 : 1) + tear + chip);
+      // A few deep notches amid smaller irregular frays, with smooth
+      // intact stretches between them. Each wing carries its own wear.
+      const tear = worn && j === 3 ? 0.063 * ease(1 - 13 * Math.abs(k - (u > 0 ? 0.32 : 0.68))) : 0;
+      const nick = 0.47 + 0.27 * Math.sin(7.94 * j + 2.47 * u);
+      const edge = 0.009 * Math.sin(19 * k + j * 3.96 + u) + 0.004 * Math.cos(46 * k - j);
+      const chip = worn ? (edge + (j === 3 ? 0 : 0.032 * ease(1 - 19 * Math.abs(k - nick)))) * gap : 0;
+      // The deepest scallops take over a quarter of the chord. A cubic
+      // trim keeps the last rows advancing on every wing, even there.
+      const tt = t - t ** 3 * (gap ** 0.75 * split * (j === 4 ? 1.185 : 1) + tear + chip);
       const q = a.at(tt).lerp(b.at(tt), k);
       q.y += gap * (0.099 + 0.307 * t) * Math.sin(t * 2.816);
-      q.y += 0.051 * Math.sin(k * PI * 7 + 2 * t) * t * gap;
+      q.y += 0.044 * Math.sin(k * PI * 7 + 2 * t + j * 3.197) * t * gap;
       return q;
     };
     const bind = (t: number, k: number) => span(a.bind(t), b.bind(t), k);
@@ -273,6 +303,8 @@ export function makeWing(s: Studio, u: number) {
         let k = n / across,
           t = m / along,
           mark = 0;
+        // Concentrate the last stations at the thickened trailing hem.
+        if (full && m > along - 5) t += [0.007, 0.021, 0.03, 0.022, 0][m - along + 4];
         if (scars) {
           // Compress two crossing strips of membrane into healed ridges.
           // They are part of the surface, so no decal can lift on a fold.
@@ -309,15 +341,19 @@ export function makeWing(s: Studio, u: number) {
           .lerp(web, density * (j === 0 ? 0.711 : j === 4 ? 0.841 : 1) * pigment)
           .lerp(vein, 0.45 * vessel)
           .lerp(scar, mark);
+        if (full) {
+          // Keep the lip in the web itself. A separate subpixel strip
+          // tends to break into bright specks in the trailing camera.
+          const hem = ease((t - 0.969) * 42);
+          c.lerp(vein, 0.77 * hem);
+          p.y += 0.025 * hem * gap;
+          const thin = (j === 0 ? 0.64 : j === 4 ? 0.78 : 1) * (1 - mark) * (1 - 0.72 * vessel);
+          membrane.coordinates.push(k, t, thin, j + 1);
+        }
         const ix = sail.add(p, c, bind(t, k), k + 0.247 * j + 0.065 * u, t * 1.71 + 0.409 * j);
         if (m > 1 && n) sail.quad(ix - across - 2, ix - across - 1, ix, ix - 1);
         else if (m === 1 && n) sail.triangle(ix - across - 2, ix, ix - 1);
       }
-    }
-    if (full) {
-      // The trailing edge has a keratin thread.
-      const seam = Array.from({ length: across + 1 }, (_, k): Ring => [...point(curve(1, k / across)), 0.024]);
-      horn.sweep(seam, 5, vein, t => bind(1, t));
     }
   }
   // The axillary web bridges humerus and flank. Its outside edge follows
@@ -356,5 +392,5 @@ export function makeWing(s: Studio, u: number) {
       if (i && j && j < segments) sail.triangle(ix - depth - 2, ix, ix - 1);
     }
   }
-  return { u, upper, lower, carpal, digits, fold: rest[spec.name] };
+  return { u, upper, lower, carpal, digits, fold: rest[spec.name], membrane };
 }

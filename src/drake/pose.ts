@@ -25,6 +25,7 @@ export function animate(model: Beast, m: Motion) {
   const young = spec.name === 'Andarna';
   const breath = Math.sin(t * 1.94 * (young ? 1.62 : spec.cadence));
   if (model.eyes.length) {
+    model.look?.(t, watch, bank, reach);
     const pulse = (x: number) => ease((x + 0.093) / 0.095) * (1 - ease(x / 0.133));
     const beat = Math.max(pulse(t - 6.17), pulse(t - 9.66), t > 12 ? pulse(((t - 12.72) % 5.71) - 0.96) : 0);
     for (const eye of model.eyes) b[eye].scale.y = 1 - 0.9999 * beat;
@@ -82,14 +83,24 @@ export function animate(model: Beast, m: Motion) {
   for (const limb of limbs) {
     const { front, u, shoulder, elbow, wrist, paw } = limb;
     const fold = fly * (1 - reach);
+    // Bring the hind feet into the lee of the body, just inside the
+    // foreclaws. The ankles trail the shoulders through a loaded turn.
+    const drag = power * Math.cos(phase - (front ? 0.79 : 1.29)) - 0.59 * bank * u;
+    const clearance = Math.max(0, -Math.sin(phase) * power - 0.41 * bank * u);
+    const tuck = front ? 0.831 + 0.179 * limb.step - 0.174 * clearance : 1.122;
+    const spread = front ? 0.208 + 0.154 * Math.max(0, 0.219 - limb.span) : -0.052;
     b[shoulder].rotation.set(
-      fold * (front ? 1.073 : 0.951) + u * 0.035 * fold * Math.sin(t),
-      u * 0.072 * fold,
-      u * (0.13 * fold + 0.18 * impact)
+      fold * (tuck + u * 0.025 * Math.sin(t) - 0.017 * drag),
+      u * (front ? 0.045 : 0.154) * fold,
+      u * (spread * fold + 0.18 * impact)
     );
-    b[elbow].rotation.set(fold * (front ? 1.12 : -0.27), 0, -u * impact * 0.32);
-    b[wrist].rotation.x = fold * (front ? 0.25 : 1.08);
-    b[paw].rotation.set(-0.39 * fold, 0, 0);
+    b[elbow].rotation.set(fold * ((front ? 1.117 : -0.526) + 0.03 * drag), 0, -u * impact * 0.32);
+    b[wrist].rotation.x = fold * ((front ? 0.472 : 1.612) - 0.061 * drag);
+    b[paw].rotation.set(
+      fold * ((front ? -0.157 : 0.367) - 0.056 * drag),
+      -u * (front ? 0.138 : 0.085) * fold,
+      u * (front ? 0.34 : 0.287) * fold
+    );
     if (fold >= 0.018) {
       b[shoulder].position.copy(limb.rest[0]);
       b[elbow].position.copy(limb.rest[1]);
@@ -113,6 +124,13 @@ export function animate(model: Beast, m: Motion) {
       b[paw].position.copy(support);
       b[paw].rotation.set(-c.rotation.x, 0, -(b[shoulder].rotation.z + b[elbow].rotation.z));
     }
+  }
+  // The air load switches sign at stroke reversal and travels from
+  // wrist to trailing edge. A gliding wing keeps a little positive lift.
+  if (model.pressure) {
+    const effort = power * fly * (1 - 0.61 * reach);
+    model.pressure[0] = 0.14 * fly - effort * Math.cos(phase);
+    model.pressure[1] = 0.09 * fly - effort * Math.sin(phase);
   }
   for (const { u, upper, lower, carpal, digits, fold } of wings) {
     const offset = bank * u * 0.18;
@@ -146,15 +164,16 @@ export function animate(model: Beast, m: Motion) {
     for (let j = 0; j < digits.length; j++) {
       const { bone, joint } = digits[j];
       const k = j / (digits.length - 1);
+      const feather = fly * (0.077 * power * Math.cos(phase - 0.44 - 0.75 * k) - 0.038 * bank * u);
       b[bone].rotation.set(
-        -0.042 * folding,
+        -0.042 * folding + k * feather,
         u * (0.296 - k * 1.057) * folding,
         u * (0.021 + 0.13 * Math.sin(phase - 1.09) * power)
       );
       b[joint].rotation.set(
-        -0.044 * folding,
-        u * (0.146 - 0.15 * k) * folding,
-        u * (-0.44 * folding + 0.33 * flex + 0.374 * power * Math.sin(phase - 1.44) - braking * 0.193)
+        -0.044 * folding + k * feather * 0.45,
+        u * ((0.146 - 0.15 * k) * folding + (0.62 - k) * feather),
+        u * (-0.44 * folding + 0.33 * flex + 0.374 * power * Math.sin(phase - 1.44 - 0.26 * k * fly) - braking * 0.193)
       );
     }
   }

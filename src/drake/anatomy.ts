@@ -5,6 +5,8 @@ import { leg } from './legs';
 import { spine } from './spine';
 import { tip } from './tips';
 import { makeWing } from './wings';
+import { rigMembrane } from './membrane';
+import { focusEyes } from './cornea';
 import { crown } from './crown';
 import { dragons, type Dragon } from './bonds';
 
@@ -23,7 +25,8 @@ export function studio(full: boolean, spec: Dragon = dragons.Tairn) {
   const atlas = art.add([0, 5.64, 4.13], throat, 'Atlas');
   const head = art.add([0, 5.82, 5.04], atlas, 'Crown');
   const jaw = art.add([0, 5.52, 5.66], head, 'Mandible');
-  return { spec, art, hide, horn, sail, fire, core, neck, throat, atlas, head, jaw, full, eyes: [] as number[] };
+  const eyes: number[] = [], cornea: number[] = [];
+  return { spec, art, hide, horn, sail, fire, core, neck, throat, atlas, head, jaw, full, eyes, cornea };
 }
 
 export type Studio = ReturnType<typeof studio>;
@@ -40,9 +43,13 @@ export function sculpt(full: boolean, materials: Art, spec: Dragon = dragons.Tai
   group.add(s.art.bones[0]);
   group.updateMatrixWorld(true);
   const skeleton = new T.Skeleton(s.art.bones);
+  let pressure: number[] | undefined;
+  let look: ReturnType<typeof focusEyes> | undefined;
   for (const key of ['hide', 'horn', 'sail', 'fire'] as const) {
     const mesh = s[key].mesh(materials[key], skeleton, full && key !== 'fire');
     mesh.name = key;
+    if (key === 'fire' && full) look = focusEyes(mesh, s.cornea);
+    if (key === 'sail' && full) pressure = rigMembrane(mesh, wings.map(wing => wing.membrane));
     group.add(mesh);
   }
   const { neck, throat, atlas, head, jaw, core } = s;
@@ -54,7 +61,8 @@ export function sculpt(full: boolean, materials: Art, spec: Dragon = dragons.Tai
     bones: s.art.bones,
     tail,
     plume,
-    wings,
+    wings: wings.map(({ membrane, ...wing }) => wing),
+    pressure,
     limbs,
     neck,
     throat,
@@ -62,6 +70,7 @@ export function sculpt(full: boolean, materials: Art, spec: Dragon = dragons.Tai
     head,
     jaw,
     core,
+    look,
     eyes: s.eyes
   };
 }

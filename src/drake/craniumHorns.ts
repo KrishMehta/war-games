@@ -37,18 +37,31 @@ function mainHorn(s: Studio, side: number) {
   const n = full ? growth * 5 : 5;
   // A keratin growth line slopes across the shaft, dark at the undercut,
   // paler on the more exposed annular lip. The lines thin toward the tip.
-  const lip = [0.23, 0.82, 0.664, 0.486, 0.311];
+  const lip = [0.237, 0.89, 0.573, 0.38, 0.307];
+  // Accretion comes in uneven seasons. The older rings at the tip
+  // are thinner and polished out along the outer curve of each horn.
+  const seasons = [0];
+  for (let i = 0; i < growth; i++) {
+    const width = 1.21 - 0.4 * i / growth + 0.29 * Math.sin(i * 2.137) + 0.154 * Math.cos(i * 3.57 + side);
+    seasons.push(seasons[i] + width);
+  }
+  const ridge = (i: number) => {
+    const ring = Math.floor(i / 5);
+    const strength = 0.69 + 0.21 * Math.cos(ring * 1.846) + 0.124 * Math.sin(ring * 4.01 + side);
+    return full ? 0.34 + strength * (lip[i % 5] - 0.34) : 0.5;
+  };
   const d = full ? 22 : 5,
     start = horn.pos.length;
   const age = (k: number) => {
-    const u = k / n;
-    return u + 0.015 * Math.sin(Math.PI * u * 3) + 0.01 * Math.sin(u * Math.PI * 5);
+    if (!full || k === n) return k / n;
+    const ring = Math.floor(k / 5);
+    return mix(seasons[ring], seasons[ring + 1], (k % 5) / 5) / seasons[growth];
   };
   for (let i = 0; i <= n; i++) {
     const t = age(i),
       p = curve.getPoint(t);
-    const band = full ? lip[i % 5] : 0.5;
-    const relief = coarse ? 0.161 : ivory ? 0.088 : 0.121;
+    const band = ridge(i);
+    const relief = coarse ? 0.209 : ivory ? 0.087 : 0.156;
     const width = radius * (1 - t) ** (coarse ? 0.728 : 0.813) * (1 + 0.142 * Math.sin(t * Math.PI));
     const r = 0.002 + width * (1 + relief * (band - 0.3) * ease((1 - t) * 5.15));
     rings.push([p.x * side, p.y, p.z, r, r * (coarse ? 1.177 : 1.048)]);
@@ -57,16 +70,17 @@ function mainHorn(s: Studio, side: number) {
     rings,
     d,
     (t, a) => {
-      const band = full ? lip[Math.round(t * n) % 5] : 0.5;
-      const light = 0.63 + 0.565 * band + 0.125 * Math.cos(8 * a - t * 17.4) + 0.088 * Math.cos(16 * a - 4.21 * t);
+      const band = ridge(Math.round(t * n));
+      const light = 0.731 + 0.413 * band + 0.143 * Math.cos(7 * a - t * 9.4) + 0.098 * Math.cos(11 * a + 4.21 * t);
       const foot = shade(spec.hide, spec.horn, ease((t - 0.101) / 0.291));
       const tip = ivory ? 0.061 : spec.name === 'Aotrom' || spec.name === 'Baide' ? 0.164 : 0.34;
-      return shade(foot, spec.tip, 0.017 + tip * ease((t - 0.626) / 0.416) + (band > 0.8 ? 0.122 : 0), light);
+      return shade(foot, spec.tip, 0.017 + tip * ease((t - 0.626) / 0.416) + 0.097 * ease((band - 0.56) * 4.5), light);
     },
     head,
     { twist: side * 0.52, ridge: coarse ? 0.076 : 0.032, shape: coarse ? 0.818 : 0.925, scale: 1.38 }
   );
   if (!full) return;
+  for (let i = start / 3; i < horn.uv.length / 2; i++) horn.uv[i * 2 + 1] *= 0.345;
   for (let i = 1; i < n; i++) {
     const t = age(i),
       axis = curve.getTangent(t);
@@ -76,9 +90,9 @@ function mainHorn(s: Studio, side: number) {
         phi = (j * 2 * Math.PI) / d;
       const wear =
         f *
-        (0.026 * Math.sin(3 * phi + t * 8.41) +
+        (0.034 * Math.sin(3 * phi + t * 8.41 + side) +
           0.011 * Math.cos(8 * phi - t * 19.21) +
-          0.005 * Math.cos(phi * 9 + t * 73));
+          0.004 * Math.cos(phi * 9 + t * 54));
       horn.pos[k] += side * axis.x * wear;
       horn.pos[k + 1] += axis.y * wear;
       horn.pos[k + 2] += axis.z * wear;

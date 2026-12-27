@@ -119,6 +119,11 @@ export function dressHair(material: MeshStandardMaterial) {
           float lifted = smoothstep(.44,.89,crown.y);
           float mantle = (.18 + .43*strand) * rim * (.41+.59*lifted);
           outgoingLight += vec3(.022,.021,.022) * mantle * closeUp;
+          // Integrate the tiny glints over the silhouette once the
+          // individual strands merge in the flight camera.
+          float distant = smoothstep(4.6, 14., length(vViewPosition));
+          vec3 sheen = mix(red, directionalLights[0].color, .53);
+          outgoingLight += sheen * distant * (.39 + .61 * pigment) * (.047 * sky + .133 * rim) * (.52 + .48 * toward);
           outgoingLight += red * behind * lifted * toward * (.38+freeEnds) *
             (.009 + .024*pigment) * strand*strand * (.34+gloss);
           outgoingLight += vec3(.02,.019,.018) * wisp * (rim + .17*sky) * strand * closeUp;

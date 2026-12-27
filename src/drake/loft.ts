@@ -1,6 +1,8 @@
 import * as T from 'three';
 
 import { ArtSampler } from '../art';
+import { finish } from './finish';
+import { glaze } from './cornea';
 import { V } from '../scene/kit';
 import { mix, TAU } from '../sim/course';
 
@@ -72,7 +74,15 @@ export class Shell {
     sideCount: number,
     tint: Swatch | Tint,
     binding: Weight | Bind,
-    options: { sub?: number; scale?: number; axis?: T.Vector3; ridge?: number; shape?: number; twist?: number } = {}
+    options: {
+      sub?: number;
+      scale?: number;
+      axis?: T.Vector3;
+      ridge?: number;
+      shape?: number;
+      twist?: number;
+      followSkin?: boolean;
+    } = {}
   ) {
     const n = sideCount,
       step = options.sub ?? 1,
@@ -92,6 +102,7 @@ export class Shell {
       p = V(),
       dir = V();
     const warp = (n: number) => Math.sign(n) * Math.abs(n) ** (options.shape ?? 1);
+    let distance = 0;
     for (let i = 0; i <= m; i++) {
       const t = i / m,
         mid = curve.getPoint(t),
@@ -121,6 +132,23 @@ export class Shell {
         );
         if (!j) a = ix;
         if (i && j) this.quad(ix - n - 2, ix - 1, ix, ix - n - 1);
+      }
+      // At a sharply bent elbow the outer skin travels much further
+      // than the centreline. Measure the raised scales on that surface,
+      // keeping their width and length comparable as the limb tapers.
+      if (options.followSkin && i) {
+        let longest = 0;
+        for (let j = 0; j < n; j++) {
+          const k = 3 * (a + j),
+            before = k - 3 * (n + 1);
+          const dx = this.pos[k] - this.pos[before],
+            dy = this.pos[k + 1] - this.pos[before + 1],
+            dz = this.pos[k + 2] - this.pos[before + 2];
+          longest = Math.max(longest, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        }
+        const density = repeat / (Math.PI * (rx + ry));
+        distance += longest * Math.min(2.1 * tile, density * 0.83);
+        for (let j = 0; j <= n; j++) this.uv[(a + j) * 2 + 1] = distance;
       }
       if (i === 0 || i === m)
         for (let k = 1; k < n - 1; k++) {
@@ -226,102 +254,31 @@ export async function paints(detailed: boolean): Promise<Art> {
     map: scale,
     normalMap: relief,
     vertexColors: true,
-    roughness: 0.366,
-    metalness: 0.176,
-    normalScale: new T.Vector2(1.01, 1.01)
+    roughness: 0.436,
+    metalness: 0.084,
+    normalScale: new T.Vector2(1.187, 1.187)
   });
   const horn = new T.MeshStandardMaterial({
     map: wing,
     normalMap: ribs,
     vertexColors: true,
-    roughness: 0.372,
-    metalness: 0.133,
+    roughness: 0.411,
+    metalness: 0.062,
     normalScale: new T.Vector2(0.351, 0.351)
   });
   const sail = new T.MeshStandardMaterial({
     map: wing,
     normalMap: ribs,
     vertexColors: true,
-    roughness: 0.623,
+    roughness: 0.664,
     metalness: 0.02,
     side: T.DoubleSide,
-    normalScale: new T.Vector2(0.66, 0.66)
+    normalScale: new T.Vector2(0.712, 0.712)
   });
   const fire = new T.MeshBasicMaterial({ vertexColors: true });
-  // Scale tips reflect the sky while pigment and roughness collect in the
-  // furrows. Sample in bind space to keep the mottling fixed on flexing skin.
-  for (const mat of [hide, horn, sail]) {
-    mat.customProgramCacheKey = () => (mat === sail ? 'flight-skin' : mat === hide ? 'scutes' : 'keratin');
-    mat.onBeforeCompile = shader => {
-      shader.vertexShader =
-        'varying vec3 resting;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n resting=position;');
-      shader.fragmentShader =
-        'varying vec3 resting;\n' +
-        shader.fragmentShader
-          .replace(
-            '#include <color_fragment>',
-            `
-         #include <color_fragment>
-         float openScale=smoothstep(.17,.87,sampledDiffuseColor.g);
-         vec2 details=resting.xy+vec2(.59,.37)*resting.z;
-         vec3 stain=texture2D(map,details*.046).rgb;
-         float grain=texture2D(map,details*1.763).g;
-         float occlusion=.499+stain.g*.491+.148*grain;
-         occlusion*=.73+.27*openScale;
-         // Mottled pigment under the scales, a little sooty near the roots.
-         float tone=mix(.8,1.16,smoothstep(.22,.81,stain.g*.68+grain*.32));
-         occlusion*=tone;
-         float y=dot(diffuseColor.rgb,vec3(.26,.586,.154));
-         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(y),.146)*occlusion;
-         diffuseColor.rgb*=vec3(.978,.956,.972)+.07*stain;
-       `
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `
-         #include <roughnessmap_fragment>
-         roughnessFactor=clamp(roughnessFactor+.29*(.7-openScale)+.139*(.66-grain),.218,.88);
-         ${
-           mat === hide
-             ? `
-         // Broaden the highlight over the long, narrow leading edges.
-         float wingBone=smoothstep(1.8,3.8,abs(resting.x))*smoothstep(2.6,3.3,resting.y);
-         roughnessFactor=max(roughnessFactor,.57*wingBone);
-         `
-             : ''
-         }
-       `
-          )
-          .replace(
-            '#include <opaque_fragment>',
-            `
-         vec3 sunRay=normalize(mat3(viewMatrix)*vec3(.76,.233,-.54));
-         float silhouette=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.2);
-         float skyLight=clamp(dot(normal,mat3(viewMatrix)*vec3(-.61,.75,.21)),0.,1.);
-         float rimSun=pow(max(0.,dot(normal,sunRay)),3.);
-         ${mat === hide ? 'rimSun*=1.-.77*wingBone;' : ''}
-         outgoingLight+=silhouette*(.31+.69*openScale)*
-           (vec3(.038,.059,.091)*skyLight+vec3(.49,.312,.18)*rimSun);
-         ${
-           mat === sail
-             ? `
-         // The membrane scatters the evening light between its ribs.
-         float through=pow(max(0.,-dot(normal,sunRay)),1.26);
-         outgoingLight+=diffuseColor.rgb*(.032+1.21*through)*vec3(1.,.876,.731);
-         `
-             : ''
-         }
-         // A little extra mountain haze separates the far patrol from the
-         // nearer passes. Keep the colour and contrast of the close beast.
-         float mist=smoothstep(73.,257.,length(vViewPosition));
-         float towardSun=max(0.,dot(-normalize(vViewPosition),sunRay));
-         vec3 veil=mix(vec3(.137,.168,.225),vec3(.528,.41,.334),pow(towardSun,6.));
-         outgoingLight=mix(outgoingLight,veil,.372*mist);
-         #include <opaque_fragment>
-       `
-          );
-    };
-  }
+  finish(hide, 'hide', detailed);
+  finish(horn, 'horn', detailed);
+  finish(sail, 'sail', detailed);
+  if (detailed) glaze(fire);
   return { hide, horn, sail, fire };
 }

@@ -3,6 +3,7 @@ import * as T from 'three';
 import type { Beast } from './drake/anatomy';
 import { Shell, type Ring } from './drake/loft';
 import type { Rider } from './rider';
+import { trainingKit } from './rider/surface';
 import { presets, type RidingPose } from './rider/pose';
 import { V } from './scene/kit';
 import { clamp, ease, mix, PI } from './sim/course';
@@ -51,6 +52,7 @@ function leather(skin: Shell, light: boolean, atlas?: T.MeshStandardMaterial) {
     material.metalnessMap = atlas.metalnessMap;
     material.roughness = 0.98;
     material.metalness = 0.88;
+    trainingKit(material);
   }
   const mesh = new T.Mesh(geometry, material);
   mesh.castShadow = mesh.receiveShadow = !light;
@@ -236,6 +238,12 @@ function tack(radius: number, depth: number, light: boolean, atlas?: T.MeshStand
     }
     pad.ellipsoid([0, -0.151, -0.545], [0.193, 0.224, 0.053], 0, hide, 22, [0, 0, 0], 0.84);
     pad.sweep(rim, 7, bronze, 0);
+    // Round brass nail heads set into a stitched leather surround.
+    for (let i = 0; i < 12; i++) {
+      const a = (i * PI) / 6;
+      const r = i % 3 === 0 ? 0.019 : 0.012;
+      pad.ellipsoid([0.187 * Math.cos(a), -0.151 + 0.223 * Math.sin(a), -0.607], [r, r, r * 0.68], 0, brass, 7);
+    }
     // The same wing insignia is embossed on the back of the cantle.
     for (let i = 0; i <= 8; i++) {
       const r = i / 8;
