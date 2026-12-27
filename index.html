@@ -33,15 +33,15 @@
         <svg id="compass" aria-hidden="true" viewBox="-80 -80 160 160" stroke="currentColor" fill="none">
           <circle r="58" stroke-opacity=".38"/><circle r="53" stroke-width="6" stroke-dasharray="1 4.202" opacity=".72"/>
           <circle r="46.5" stroke-opacity=".57"/><circle r="34" stroke-opacity=".28"/>
-          <g id="needle" stroke-width="1.3">
-            <path d="M0 -74 10 -10 0 -3 -10 -10Z"/><path d="M0 -73 10 -10 0 -3Z" fill="currentColor"/>
-            <path d="M0 -77V-80M0 -36 -4 -13"/>
+          <g stroke-width="1.3">
+            <path d="M0 -74 10 -10 0 -3 -10 -10ZM74 0 10 10 3 0 10 -10ZM0 74 -10 10 0 3 10 10ZM-74 0 -10 -10 -3 0 -10 10Z"/>
+            <path d="M0 -73 10 -10 0 -3ZM73 0 10 10 3 0ZM0 73 -10 10 0 3ZM-73 0 -10 -10 -3 0Z" fill="currentColor"/>
+            <path d="M0 -77V-80M0 -36 -4 -13M77 0H80M36 0 13 -4M0 77V80M0 36 4 13M-77 0H-80M-36 0 -13 4"/>
           </g>
-          <use href="#needle" transform="rotate(90)"/><use href="#needle" transform="rotate(180)"/><use href="#needle" transform="rotate(270)"/>
-          <g id="diagonal" transform="rotate(45) scale(.6)">
-            <path d="M0 -74 8 -24 0 -14 -8 -24Z" fill="#172232"/><path d="M0 -73 8 -24 0 -15Z" fill="#c6a470"/>
+          <g transform="rotate(45) scale(.6)">
+            <path d="M0 -74 8 -24 0 -14 -8 -24ZM74 0 24 8 14 0 24 -8ZM0 74 -8 24 0 14 8 24ZM-74 0 -24 -8 -14 0 -24 8Z" fill="#172232"/>
+            <path d="M0 -73 8 -24 0 -15ZM73 0 24 8 15 0ZM0 73 -8 24 0 15ZM-73 0 -24 -8 -15 0Z" fill="#c6a470"/>
           </g>
-          <use href="#diagonal" transform="rotate(90)"/><use href="#diagonal" transform="rotate(180)"/><use href="#diagonal" transform="rotate(270)"/>
           <circle r="12" fill="#0d141d"/><circle r="7" stroke-width="2"/><circle r="2" fill="currentColor"/>
         </svg>
         <h1>War Games</h1>

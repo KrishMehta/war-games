@@ -8,6 +8,14 @@ for (const tag of ['robots', 'googlebot']) {
 }
 assert.ok(page.includes('src="/assets/war-games/build/'));
 const files = readdirSync('dist/build');
+// The game and domain both require every page reference to belong to
+// the versioned game assets. Enforce this before publishing either URL.
+const prefix = '/assets/war-games/build/';
+const links = /\s(?:href|src|data-banner|data-records|property=["']og:(?:image|url)["']\s+content)\s*=\s*["']([^"']+)["']|url\(\s*["']?([^"')\s]+)["']?\s*\)/gi;
+for (const [, link, css] of page.matchAll(links)) {
+  const path = link ?? css;
+  assert(path.startsWith(prefix) && files.includes(path.slice(prefix.length)), 'Unexpected page asset ' + path);
+}
 for (const name of files) {
   assert.match(name, /^[\w.-]+-[\w-]{8,}\.(mjs|css|woff2|webp|bin|mp3|svg|txt)$/);
   if (!name.endsWith('.bin')) continue;
