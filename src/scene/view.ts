@@ -24,6 +24,7 @@ import { mountain } from './mountains';
 import { Resson } from './resson';
 import { Rigging } from './rigging';
 import { touchdown } from './touchdown';
+import { Slipstream } from './slipstream';
 import { Streams } from './streams';
 import { type Stage, createStage, rendererFor } from './stage';
 import { wardLight } from './wards';
@@ -39,6 +40,7 @@ export class View {
   readonly air: Air;
   readonly lightning: Lightning;
   private jets: Streams;
+  private slipstream: Slipstream;
   readonly creatures: Creatures;
   private venin?: Venin;
   private town?: Resson;
@@ -72,6 +74,7 @@ export class View {
     this.land = mountain(stage);
     this.grade = new Grade(renderer, stage.world, this.land);
     this.jets = new Streams(stage.scene, stage.world.flow);
+    this.slipstream = new Slipstream(stage.scene);
     this.lightning = new Lightning(stage.scene);
     this.creatures = new Creatures(stage.scene);
     this.incident = new Incident(stage.scene);
@@ -189,6 +192,8 @@ export class View {
     flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
       battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance, stand);
+    this.slipstream.update(flock.hero.beast, f, clock, darkness, !reduced && !title && !display &&
+      !close && !run.result && !run.landing?.active && !border?.waiting && !rescue?.stopped && !battle?.stopped);
     const zoom = display ? inspect(display, f, clock, dt, lens, flock, look) : 0;
     if (run.landing?.active) touchdown(lens, flock.hero, run.landing, clock, reduced);
     if (!display && f.index === 0 && (!battle || battle.alive === 2)) {
