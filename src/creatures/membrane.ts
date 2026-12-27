@@ -19,7 +19,7 @@ function join([i, j, p]: Pair, [k, l, q]: Pair, u: number): Weight {
 
 // Adjacent panels share their spars and use the same skin weights along
 // the edges. Air pressure bows the web furthest between two fingers.
-function panel(rig: Rig, a: Ray, b: Ray, scallop: number, depth: number, rows = 12) {
+function panel(rig: Rig, a: Ray, b: Ray, scallop: number, depth: number, rib = 0) {
   const { wing } = rig;
   const origin = a.point(0, V());
   const p = V(),
@@ -29,6 +29,11 @@ function panel(rig: Rig, a: Ray, b: Ray, scallop: number, depth: number, rows = 
     root = new T.Color(0x282236),
     silver = new T.Color(0x82798b);
   const chord = 8;
+  // Use the mounted dragons' two travelling pressure phases. Keep both
+  // small panels inside the elbow pinned to the leading edge.
+  const coordinates: number[] = [];
+  const rows = rib ? 12 : 6;
+  if (rib) rig.panels.push({ start: wing.pos.length / 3, coordinates });
   for (let i = 0; i <= rows; i++) {
     const t = i / rows;
     a.point(t, p);
@@ -39,12 +44,16 @@ function panel(rig: Rig, a: Ray, b: Ray, scallop: number, depth: number, rows = 
       const u = j / chord;
       const width = 4 * u * (1 - u);
       const curve = width * scallop * t ** 3;
+      if (rib) coordinates.push(u, t, width, rib);
       m.copy(p).lerp(q, u);
       m.lerp(origin, curve);
       m.y += depth * width * Math.sin(t * Math.PI * 0.88);
-      shade.copy(root).lerp(silver, 0.095 + 0.21 * t + 0.36 * width * ease(t * 1.29));
+      const thin = width * ease(t * 1.29);
+      shade.copy(root).lerp(silver, 0.058 + 0.137 * t + 0.389 * thin);
+      shade.g *= 1.11;
+      shade.b *= 1.02;
       shade.multiplyScalar((0.98 + 0.13 * Math.sin(6.28 * 3 * u + t * 1.9)) * (i === rows ? 0.42 : 1));
-      const ix = wing.add(m, shade, join(ga, gb, u), u, t);
+      const ix = wing.add(m, shade, join(ga, gb, u), rib % 2 ? 1 - u : u, t);
       if (i && j) wing.quad(ix - chord - 2, ix - 1, ix, ix - chord - 1);
     }
   }
@@ -90,7 +99,7 @@ export function batWing(rig: Rig, s: number) {
     9,
     (_, a) => tint.copy(shadow).lerp(steel, 0.067 + 0.42 * ease((Math.cos(a) + 0.27) * 1.07)),
     arm,
-    { sub: 2, shape: 0.87 }
+    { sub: 2, shape: 0.87, followSkin: true }
   );
   // A thumb claw and smaller spur catch the sun ahead of the membrane.
   body.sweep(
@@ -109,15 +118,17 @@ export function batWing(rig: Rig, s: number) {
   body.sweep([[...hand, 0.075], ring(4.165, 1.485, 2.167, 0.057), ring(4.11, 1.379, 2.397, 0.005)], 6, black, wrist);
   for (let i = 0; i < 4; i++) {
     const f = i / 3;
+    const length = [1.11, 0.73, 0.97, 0.67][i];
+    const x = 2.388 + f * 1.557, y = 0.932 + f * 0.422, z = -0.328 + f * 1.977;
     body.sweep(
       [
-        ring(2.388 + f * 1.557, 0.932 + f * 0.422, -0.328 + f * 1.977, 0.109),
-        ring(2.616 + f * 1.557, 1.24 + f * 0.353, -0.434 + f * 1.954, 0.066),
-        ring(2.948 + f * 1.557, 1.502 + f * 0.214, -0.707 + f * 1.85, 0.001)
+        ring(x, y, z, 0.119),
+        ring(x + 0.228 * length, y + 0.283 * length, z - 0.143 * length, 0.069),
+        ring(x + 0.59 * length, y + 0.469 * length, z - 0.417 * length, 0.001)
       ],
       6,
       t => (t < 0.3 ? blue : black),
-      elbow
+      arm(0.5 + f * 0.45)
     );
   }
   const rays: Ray[] = [];
@@ -140,7 +151,7 @@ export function batWing(rig: Rig, s: number) {
     });
     body.sweep(path, i ? 5 : 7, (t, a) => (t > 0.76 || Math.cos(a) < -0.25 ? black : blue), ray.skin);
     body.sweep([[...toe, 0.021], ring(x + (x - d) * 0.061, y - 0.056, z - 0.156, 0.002)], 5, black, joint);
-    if (i) panel(rig, rays[i - 1], ray, 0.128 + i * 0.004, 0.187);
+    if (i) panel(rig, rays[i - 1], ray, 0.128 + i * 0.004, 0.187, i + 1);
     rays.push(ray);
   });
   const tail = at(0.152, -0.124, -2.687);
@@ -153,9 +164,9 @@ export function batWing(rig: Rig, s: number) {
     point: (t, out) => (t < 0.5 ? leading.point(1 - t * 2, out) : trailing.point(t * 2 - 1, out)),
     skin: t => (t < 0.5 ? leading.skin(1 - t * 2) : trailing.skin(t * 2 - 1))
   };
-  panel(rig, rays[4], inside, 0.22, 0.232);
-  panel(rig, armRoot, leading, 0, 0.143, 6);
-  panel(rig, armRoot, trailing, 0, 0.212, 6);
+  panel(rig, rays[4], inside, 0.22, 0.232, 1);
+  panel(rig, armRoot, leading, 0, 0.143);
+  panel(rig, armRoot, trailing, 0, 0.212);
   const edge: Ring[] = Array.from({ length: 9 }, (_, i) => {
     const t = i / 8;
     return [...point(vec(root).lerp(vec(hand), t)), mix(0.169, 0.059, t), mix(0.121, 0.041, t)];

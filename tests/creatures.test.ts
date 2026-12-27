@@ -26,6 +26,11 @@ test('the flock reuses meshes across frames but each slot poses and loses its fi
   assert.notEqual(first[0].skeleton, last[0].skeleton);
   const brightness = (mesh: T.SkinnedMesh) => (mesh.material as T.MeshBasicMaterial).color.b;
   const idle = brightness(last[2]);
+  const a = first[1].material as T.MeshStandardMaterial;
+  const b = last[1].material as T.MeshStandardMaterial;
+  assert.equal(a.map, b.map);
+  assert.equal(a.normalMap, b.normalMap);
+  assert.equal(a.emissive.b, brightness(first[2]));
   assert.ok(brightness(first[2]) > idle);
   flock.begin();
   assert.ok(actors.every(o => !o.visible));
@@ -34,16 +39,58 @@ test('the flock reuses meshes across frames but each slot poses and loses its fi
   assert.equal(actors[8].visible, true);
   assert.equal(actors[0].visible, false);
   assert.equal(brightness(first[2]), 0);
+  assert.equal(a.emissive.b, 0);
+  assert.equal(b.emissive.b, idle);
   assert.equal(brightness(last[2]), idle);
   flock.fly('wyvern', 0, p, 0.4, 0.61, 0, 1);
   assert.ok(brightness(first[2]) > idle);
+  assert.equal(a.emissive.b, brightness(first[2]));
   assert.equal(flock.root.children[8], actors[8]);
   assert.equal(flock.root.children.length, 16);
-  let releases = 0;
+  let releases = 0, webs = 0;
+  a.addEventListener('dispose', () => webs++);
+  b.addEventListener('dispose', () => webs++);
   first[0].geometry.addEventListener('dispose', () => releases++);
   flock.dispose();
   assert.equal(releases, 1);
+  assert.equal(webs, 2);
   assert.equal(flock.root.parent, null);
+});
+
+test('wyverns share the web but reverse its camber independently without pulling the spars apart', () => {
+  const flock = new Creatures(new T.Scene());
+  flock.fly('wyvern', 0, p, 0, 1, 0, 0);
+  flock.fly('wyvern', 1, p, 0, 1, 0, 0);
+  const wing = skins(flock.root.children[0])[1];
+  const other = skins(flock.root.children[1])[1];
+  assert.equal(wing.geometry, other.geometry);
+  const held = [...other.morphTargetInfluences!];
+  const { geometry } = wing;
+  const { uv } = geometry.attributes;
+  const [a, b] = geometry.morphAttributes.position;
+  const bow = (i: number) => {
+    const [x, y] = wing.morphTargetInfluences!;
+    return a.getY(i) * x + b.getY(i) * y;
+  };
+  let maximum = 0, index = 0;
+  for (let i = 0; i < uv.count; i++) {
+    if (uv.getX(i) === 0 || uv.getX(i) === 1 || uv.getY(i) === 0) {
+      assert.ok(Math.abs(a.getY(i)) + Math.abs(b.getY(i)) < 1e-6);
+    }
+    if (Math.abs(bow(i)) > Math.abs(maximum)) {
+      maximum = bow(i);
+      index = i;
+    }
+  }
+  assert.ok(Math.abs(maximum) > 0.08);
+  let reversed = false;
+  for (let i = 1; i <= 20; i++) {
+    flock.fly('wyvern', 0, p, i * 0.1, 1, 0, 0);
+    if (bow(index) * Math.sign(maximum) < -0.08) reversed = true;
+  }
+  assert.ok(reversed);
+  assert.deepEqual(other.morphTargetInfluences, held);
+  flock.dispose();
 });
 
 test('gliding wings have the intended spans and stay bound through the stroke', () => {

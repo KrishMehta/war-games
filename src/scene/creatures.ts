@@ -60,6 +60,13 @@ function pose(
     const pulse = 0.696 + 0.091 * Math.sin(t * 7 + phase) + lunge * (1.104 + 0.124 * Math.cos(t * 19));
     glow.color.setScalar((1 - ease(fall * 3.67)) * pulse);
   }
+  if (actor.pressure) {
+    const delay = cycle - 0.61;
+    // On the recovery the flexible trailing edge spills air. Once the
+    // link breaks the loose web flutters between the collapsing spars.
+    actor.pressure[0] = -0.51 * lift * Math.cos(delay) + 0.11 * limp * Math.sin(13 * t + slot);
+    actor.pressure[1] = -0.52 * lift * Math.sin(delay) - 0.21 * limp;
+  }
   for (let i = 0; i < model.tail.length; i++) {
     const stroke = Math.sin(cycle - 0.56 * i);
     const sweep = Math.sin(t * 1.7 - 0.69 * i + phase);
@@ -107,9 +114,12 @@ function pose(
     for (let i = 0; i < fingers.length; i++) {
       const flex = Math.sin(cycle - 1.63 - i * 0.085);
       const f = 1 - i * 0.174;
+      // The eagle's unsupported primaries fan on recovery and twist
+      // out of the current before the forearm reverses.
+      const fan = wyrm ? 0 : 0.118 * drive * Math.cos(cycle - 1.48);
       bones[fingers[i]].rotation.set(
-        0.057 * drive * flex,
-        s * (0.103 * recovery + 0.187 * tuck) * (1 - i * 0.447),
+        0.057 * drive * flex + fan,
+        s * (0.103 * recovery + 0.187 * tuck - fan * 0.62) * (1 - i * 0.447),
         s * (drive * (0.29 * flex - 0.188 * tip) + 0.029 * steer - 0.116 * tuck) * f,
         'YXZ'
       );
@@ -118,13 +128,16 @@ function pose(
   for (const { side: s, hip, knee, foot, front } of model.legs) {
     const slack = Math.sin(t * 2.32 + s + phase);
     const reach = lunge * (front ? 1 : wyrm ? 0.83 : 0.24);
+    // Haunches stay close to the body. The wyvern folds its long toes
+    // behind the hock and opens them again as it commits to the dive.
+    const trail = live - lunge;
     bones[hip].rotation.set(
-      -0.76 * reach - 0.243 * limp + 0.043 * steer,
+      (front ? 0.178 : 0.073) * trail - 0.76 * reach - 0.243 * limp + 0.043 * steer,
       0.099 * s * limp,
       s * (0.071 + reach * 0.13 + 0.062 * slack)
     );
-    bones[knee].rotation.x = -0.904 * reach - 0.62 * limp + 0.086 * slack;
-    bones[foot].rotation.x = 1.032 * reach + 0.431 * limp - 0.057 * steer;
+    bones[knee].rotation.x = (front ? 0.257 : wyrm ? 0.236 : 0.099) * trail - 0.904 * reach - 0.62 * limp + 0.086 * slack;
+    bones[foot].rotation.x = (wyrm ? 1.124 : 0.212) * trail + 1.032 * reach + 0.431 * limp - 0.057 * steer;
   }
   if (model.rider) {
     const { back, head, scarf } = model.rider;
@@ -194,6 +207,7 @@ export class Creatures {
       pool.forEach(actor => {
         actor.skeleton.dispose();
         actor.glow?.dispose();
+        actor.web?.dispose();
       });
     for (const model of Object.values(this.models)) model.dispose();
     this.root.clear();

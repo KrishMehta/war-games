@@ -41,6 +41,7 @@ function eagle(rig: Rig) {
   const sand = new T.Color(cream),
     snow = new T.Color(white),
     earth = new T.Color(buff),
+    horn = new T.Color(0x21191c),
     shade = new T.Color();
   body.sweep(
     [
@@ -76,7 +77,14 @@ function eagle(rig: Rig) {
       [0, 0.226, 2.58, 0.006, 0.005]
     ],
     10,
-    (t, a) => (t > 0.58 ? dark : t > 0.44 ? 0x93522b : Math.cos(a) > 0.34 ? gold : brass),
+    (t, a) => {
+      const ridge = 0.58 * ease(0.29 + Math.cos(a));
+      return shade
+        .set(brass)
+        .lerp(earth, 0.26)
+        .lerp(snow, 0.16 * ridge)
+        .lerp(horn, ease((t - 0.22 - 0.096 * ridge) * 3.7));
+    },
     head,
     { sub: 2, shape: 0.84 }
   );
@@ -168,24 +176,42 @@ function eagle(rig: Rig) {
   for (const s of sides) {
     const at = (x: number, y: number, z: number): Point3 => [s * x, y, z];
     const eye: Point3 = [0, s * 0.37, s * 0.11];
-    body.ellipsoid(at(0.282, 0.524, 2.154), [0.046, 0.082, 0.122], head, 0x40271d, 9, eye);
-    body.ellipsoid(at(0.307, 0.525, 2.161), [0.036, 0.071, 0.077], head, dark, 9, eye);
-    body.ellipsoid(at(0.324, 0.526, 2.175), [0.029, 0.054, 0.062], head, gold, 9, eye);
-    body.ellipsoid(at(0.339, 0.526, 2.193), [0.021, 0.044, 0.041], head, dark, 8, eye);
-    body.ellipsoid(at(0.354, 0.544, 2.201), [0.009, 0.012, 0.011], head, white, 5);
+    body.ellipsoid(at(0.282, 0.524, 2.154), [0.046, 0.078, 0.13], head, 0x523628, 9, eye);
+    body.ellipsoid(at(0.307, 0.525, 2.161), [0.036, 0.069, 0.089], head, dark, 11, eye, 1);
+    body.ellipsoid(at(0.324, 0.526, 2.166), [0.029, 0.053, 0.058], head, gold, 11, eye, 1);
+    body.ellipsoid(at(0.339, 0.526, 2.178), [0.021, 0.036, 0.037], head, 0x0e1014, 10, eye, 1);
+    body.ellipsoid(at(0.356, 0.541, 2.19), [0.007, 0.007, 0.008], head, white, 5);
     body.sweep(
       [
-        [...at(0.178, 0.611, 2.287), 0.006],
-        [...at(0.311, 0.587, 2.192), 0.081, 0.048],
-        [...at(0.354, 0.649, 2.026), 0.091, 0.061],
-        [...at(0.29, 0.682, 1.763), 0.013]
+        [...at(0.138, 0.564, 2.248), 0.033],
+        [...at(0.281, 0.586, 2.188), 0.076, 0.044],
+        [...at(0.303, 0.617, 2.021), 0.089, 0.072],
+        [...at(0.296, 0.632, 1.877), 0.021]
       ],
       7,
-      (t, a) => (Math.cos(a) < -0.27 ? 0x855329 : white),
+      (_, a) => (Math.cos(a) < -0.27 ? 0x693d25 : cream),
       head,
       { sub: 2 }
     );
-    body.ellipsoid(at(0.178, 0.532, 2.372), [0.018, 0.022, 0.043], head, 0x6b3214, 7, [0.32, -s * 0.18, 0]);
+    body.ellipsoid(at(0.176, 0.531, 2.372), [0.012, 0.018, 0.039], head, dark, 7, [0.32, -s * 0.31, 0]);
+    // The small brow feathers sweep into the crest. Their roots sit
+    // just above the eye so the iris stays clear on the downstroke.
+    for (let i = 0; i < 4; i++) {
+      const f = i / 3;
+      quill(
+        wing,
+        {
+          from: at(0.307 - 0.133 * f, 0.576 + 0.053 * f, 2.19 + 0.031 * f),
+          to: at(0.407 - 0.116 * f, 0.637 + 0.154 * f, 1.807 + 0.079 * f),
+          normal: [s, 0.232 + 0.522 * f, 0.036],
+          width: 0.046 + 0.029 * f,
+          arch: 0.037,
+          base: i ? cream : 0x996940,
+          tip: i ? white : 0xb18256
+        },
+        head
+      );
+    }
     body.sweep(
       [
         [...at(0.244, 0.372, 2.208), 0.004],
@@ -202,12 +228,12 @@ function eagle(rig: Rig) {
         wing,
         {
           from: at(0.238, 0.372 + 0.161 * f, 2.228 - f * 0.18),
-          to: at(0.456 + 0.011 * f, 0.163 + 0.49 * f, 1.6 - 0.108 * f),
+          to: at(0.461 + 0.011 * f, 0.163 + 0.49 * f, 1.6 - 0.108 * f),
           normal: [s, 0.087, 0],
           width: 0.088,
           arch: 0.033,
-          base: cream,
-          tip: i === 5 ? 0xb1844f : white
+          base: i > 4 ? 0x815232 : cream,
+          tip: i > 4 ? 0xb1844f : white
         },
         head
       );
@@ -219,7 +245,7 @@ function eagle(rig: Rig) {
         wing,
         {
           from: at(0.212, 0.703 - f * 0.134, 2.018),
-          to: at(0.284 + f * 0.17, 0.924 - f * 0.284, 1.393 + f * 0.17),
+          to: at(0.284 + f * 0.17, 0.993 - f * 0.354, 1.366 + f * 0.179),
           normal: [s * 0.7, 0.6, 0],
           width: 0.111,
           arch: 0.074,

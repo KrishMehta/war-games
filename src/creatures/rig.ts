@@ -1,6 +1,7 @@
 import * as T from 'three';
 
 import { Armature, Shell, type Point3, type Weight } from '../drake/loft';
+import { rigMembrane, type PanelChart } from '../drake/membrane';
 import { clamp } from '../sim/course';
 import { surface } from './surfaces';
 
@@ -28,6 +29,7 @@ export class Rig {
   readonly wing = new Shell();
   readonly fire = new Shell();
   readonly wings: Wing[] = [];
+  readonly panels: PanelChart[] = [];
   readonly legs: Leg[] = [];
   neck!: number;
   throat!: number;
@@ -59,9 +61,10 @@ export function blueprint(kind: Kind, rig: Rig) {
     body.mesh(surface(wyrm ? 'scale' : 'pelt'), rest, false),
     wing.mesh(surface(wyrm ? 'web' : 'feather'), rest, false)
   ];
+  if (wyrm) rigMembrane(parts[1], rig.panels);
   if (fire.pos.length) parts.push(fire.mesh(new T.MeshBasicMaterial({ vertexColors: true }), rest, false));
-  // The instances share immutable geometry, materials and inverse bind
-  // transforms. Each creature uploads just one bone texture per frame.
+  // Every instance shares geometry, maps and inverse bind transforms.
+  // The blue light is local to each wyvern so it can die independently.
   const parents = art.bones.map(bone => art.bones.indexOf(bone.parent as T.Bone));
   function spawn() {
     const root = new T.Group();
@@ -78,7 +81,17 @@ export function blueprint(kind: Kind, rig: Rig) {
       return mesh;
     });
     const glow = meshes[2]?.material as T.MeshBasicMaterial | undefined;
-    return { root, bones, skeleton, glow };
+    const pressure = meshes[1].morphTargetInfluences;
+    let web: T.MeshStandardMaterial | undefined;
+    if (glow) {
+      const source = parts[1].material as T.MeshStandardMaterial;
+      web = source.clone();
+      web.customProgramCacheKey = source.customProgramCacheKey;
+      web.onBeforeCompile = source.onBeforeCompile;
+      web.emissive = glow.color;
+      meshes[1].material = web;
+    }
+    return { root, bones, skeleton, glow, pressure, web };
   }
   function dispose() {
     for (const mesh of parts) {

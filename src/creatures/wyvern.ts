@@ -60,7 +60,7 @@ function spine(rig: Rig) {
         .multiplyScalar(y > 0.8 ? 0.58 : 0.93);
     },
     (_, p) => bone(p.z),
-    { sub: 3, ridge: 0.053 }
+    { sub: 3, ridge: 0.053, followSkin: true }
   );
   const section = new T.CatmullRomCurve3(path.map(vec));
   // Smaller lateral spines sit on the shoulder blades. The dorsal crest
@@ -73,7 +73,7 @@ function spine(rig: Rig) {
     const h = mix(a[4]!, b[4]!, (t * 12) % 1);
     const y = centre.y + h - 0.086,
       z = centre.z;
-    const len = 0.307 + 0.321 * t + 0.146 * Math.sin(t * 6.282);
+    const len = (0.307 + 0.321 * t + 0.146 * Math.sin(t * 6.282)) * (i % 3 ? 0.84 : 1.064);
     body.sweep(
       [
         [0, y, z, 0.127, 0.143],
@@ -90,9 +90,9 @@ function spine(rig: Rig) {
         if (i > 3 && i < 17) {
           rig.fire.sweep(
             [
-              [s * h * 0.513, y - h * 0.086, z + 0.147, 0.014],
-              [s * h * 0.686, y - h * 0.149, z + 0.025, 0.025],
-              [s * h * 0.813, y - h * 0.281, z - 0.086, 0.003]
+              [s * h * 0.487, y + h * 0.137, z + 0.147, 0.018],
+              [s * h * 0.686, y - h * 0.084, z + 0.025, 0.039],
+              [s * h * 0.913, y - h * 0.203, z - 0.086, 0.003]
             ],
             5,
             t => (t < 0.6 ? fire : ember),
@@ -196,7 +196,7 @@ function crown(rig: Rig) {
     12,
     (t, a) => (Math.cos(a) < -0.51 ? mouth : Math.cos(a) > 0.713 ? scale : t > 0.72 ? coal : slate),
     head,
-    { sub: 2, shape: 0.807, ridge: 0.056 }
+    { sub: 2, shape: 0.807, ridge: 0.056, followSkin: true }
   );
   body.sweep(
     [
@@ -277,7 +277,7 @@ function crown(rig: Rig) {
       8,
       t => (t > 0.58 ? horn : t > 0.38 ? coal : shadow),
       head,
-      { sub: 2, ridge: 0.061 }
+      { sub: 2, ridge: 0.061, followSkin: true }
     );
     body.sweep(
       [
@@ -329,8 +329,20 @@ function crown(rig: Rig) {
       head,
       { sub: 2 }
     );
-    rig.fire.ellipsoid(at(0.454, 0.479, 3.755), [0.061, 0.063, 0.144], head, fire, 10, axis);
-    body.ellipsoid(at(0.511, 0.477, 3.773), [0.017, 0.071, 0.019], head, shadow, 7, [0.03, s * 0.38, s * 0.06]);
+    // The light is strongest around the slit and falls away under the
+    // lids. Bake its gradient into the same mesh as the gills.
+    const eye = rig.fire;
+    const start = eye.pos.length;
+    eye.ellipsoid(at(0.454, 0.479, 3.755), [0.061, 0.063, 0.144], head, fire, 10, axis);
+    for (let i = start; i < eye.pos.length; i += 3) {
+      const x = (eye.pos[i + 2] - 3.764) / 0.11;
+      const y = (eye.pos[i + 1] - 0.476) / 0.059;
+      const shine = 1 - ease(0.63 * (x * x + y * y));
+      eye.color[i] = mix(ember.r, hot.r, shine);
+      eye.color[i + 1] = mix(ember.g, hot.g, shine);
+      eye.color[i + 2] = mix(ember.b, hot.b, shine);
+    }
+    body.ellipsoid(at(0.514, 0.476, 3.764), [0.013, 0.069, 0.012], head, shadow, 7, axis);
     body.ellipsoid(at(0.189, 0.427, 4.452), [0.065, 0.024, 0.088], head, shadow, 7, [0.06, -s * 0.286, -s * 0.314]);
     rig.fire.ellipsoid(at(0.21, 0.436, 4.488), [0.032, 0.016, 0.047], head, ember, 6);
     body.sweep(
@@ -364,12 +376,12 @@ function crown(rig: Rig) {
       const h = i === 1 || i === 8 ? 0.192 : i % 3 === 0 ? 0.144 : 0.095;
       body.sweep(
         [
-          ring(x, 0.258, z, 0.046),
-          ring(x + 0.011, 0.203, z - 0.006, 0.032),
-          ring(x + 0.003, 0.246 - h, z - 0.049, 0.002)
+          ring(x - 0.021, 0.289, z, 0.046),
+          ring(x + 0.007, 0.209, z - 0.006, 0.032),
+          ring(x - 0.004, 0.246 - h, z - 0.049, 0.002)
         ],
         5,
-        fang,
+        t => (t < 0.41 ? horn : fang),
         head
       );
       body.sweep(

@@ -32,30 +32,37 @@ export function quill(shell: Shell, q: Quill, skin: Weight | ((p: T.Vector3) => 
     tip = new T.Color(q.tip),
     shade = new T.Color();
   const steps = q.flight ? 8 : 4;
+  const side = q.to[0] < 0 ? -1 : 1;
+  // Individual wear and twist break up the edge of each overlapping
+  // row. Mirror the dark vane across the back of the bird.
+  const wear = Math.sin(b.z * 17.58 + Math.abs(b.x) * 28.739 + b.y * 21.21);
   const p = V(),
     tipDir = b.clone().sub(a).normalize();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const spread = q.flight
       ? q.broad
-        ? [0.18, 0.6, 0.86, 1, 1, 0.99, 0.982, 0.938, 0.56][i]
-        : [0.12, 0.587, 0.883, 1, 0.91, 0.767, 0.59, 0.416, 0.11][i]
+        ? [0.18, 0.6, 0.86, 1, 1, 0.99, 0.987, 0.978, 0.39][i]
+        : [0.12, 0.587, 0.883, 1, 0.95, 0.864, 0.658, 0.507, 0.14][i]
       : q.broad
         ? [0.18, 0.9, 1, 0.926, 0.4][i]
         : [0.2, 0.96, 1, 0.73, 0.08][i];
     const bow = Math.sin(Math.PI * t);
-    const band = q.flight ? [0.64, 0.8, 0.87, 0.8, 0.64, 1.17, 0.75, 0.67, 1.02][i] : 1;
+    const band = q.flight ? [0.51, 0.72, 0.87, 0.71, 0.54, 1.46, 0.68, 0.53, 1.16][i] : 0.691 + 0.43 * t;
     for (let j = 0; j < 3; j++) {
       const u = j - 1;
+      const vane = u * side;
+      const edge = Math.abs(vane);
+      const roll = q.flight ? vane * 0.19 * t * (1 + 0.46 * wear) : 0.061 * wear * vane;
       p.copy(a)
         .lerp(b, t)
         .addScaledVector(across, q.width * spread * u + (q.bend ?? 0) * bow)
-        .addScaledVector(n, q.arch * bow + (1 - Math.abs(u)) * q.width * 0.27 * spread)
-        .addScaledVector(tipDir, i === steps && q.broad && j !== 1 ? -q.width * 0.318 : 0);
+        .addScaledVector(n, q.arch * bow + (roll - edge * 0.251 + 0.273) * q.width * spread)
+        .addScaledVector(tipDir, t * t * q.width * (0.224 * wear - edge * (q.broad ? 0.312 : 0.068)));
       shade
         .copy(c)
         .lerp(tip, ease(t * 1.26 - 0.19))
-        .multiplyScalar((u === 0 ? 1.1 : u < 0 ? 0.91 : 0.69) * band);
+        .multiplyScalar((u === 0 ? 1.163 : vane < 0 ? 0.838 : 0.647) * band * (1 + 0.117 * wear));
       const index = shell.add(p, shade, typeof skin === 'function' ? skin(p) : skin, j / 2, t);
       if (i && j) shell.quad(index - 4, index - 1, index, index - 3);
     }
@@ -161,10 +168,10 @@ export function eagleWing(rig: Rig, s: number) {
       x,
       y,
       z,
-      0.225 + f * 0.088,
+      0.248 + f * 0.081,
       -0.086 + 0.21 * f,
       i < 3 ? 0x946349 : 0xa4754d,
-      i < 5 ? 0x32272b : 0x514041,
+      i < 5 ? 0x34272b : i < 8 ? 0x503537 : 0x614435,
       true,
       -0.253 + 0.23 * f,
       i > 5
@@ -183,7 +190,7 @@ export function eagleWing(rig: Rig, s: number) {
       0.203 + rand() * 0.027,
       0.143 + f * 0.071,
       0xa97646,
-      0x594034,
+      i % 4 === 3 ? 0x614635 : 0x523832,
       true,
       -0.083
     );
