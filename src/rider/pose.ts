@@ -37,6 +37,7 @@ export interface RidingPose {
   climb: number;
   grip: number;
   swing: number;
+  support?: number;
   palms: [Vector3, Vector3];
   boots: [Vector3, Vector3];
 }

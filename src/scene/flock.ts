@@ -11,7 +11,7 @@ import { ease, type Point, PI } from '../sim/course';
 import type { Flight } from '../sim/flight';
 
 export type Bird = Point & { yaw: number; pitch: number; roll: number };
-export type Stance = { fly: number; mount: number; impact: number; reach?: number; jaw?: number; watch?: number };
+export type Stance = { fly: number; mount: number; impact: number; reach?: number; jaw?: number; watch?: number; support?: number };
 
 export class Mount {
   readonly root = new T.Group();
@@ -50,7 +50,7 @@ export class Mount {
     }
     animate(this.beast, m);
     if (this.tack && this.rider?.group.parent === this.tack.seat) {
-      this.tack.update(dt, p.roll, p.pitch, stance?.mount ?? 1, power);
+      this.tack.update(dt, p.roll, p.pitch, stance?.mount ?? 1, power, stance?.support);
     }
   }
 

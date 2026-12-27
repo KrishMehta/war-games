@@ -428,11 +428,13 @@ export function saddle(beast: Beast, rider: Rider, index: number, light = false)
     palms: [V(), V()],
     boots: [V(), V()]
   };
+  const brace = V(0.16, 0.43, 0.87);
   const inverse = new T.Quaternion();
   let elapsed = 0;
   let seated = false;
-  const update = (dt: number, bank: number, pitch: number, mount = 1, load = 0) => {
+  const update = (dt: number, bank: number, pitch: number, mount = 1, load = 0, support = 0) => {
     const m = clamp(mount);
+    pose.support = support;
     elapsed += dt;
     if (light && seated && m === 1 && elapsed < 1 / 24) return;
     seated = m === 1;
@@ -451,13 +453,14 @@ export function saddle(beast: Beast, rider: Rider, index: number, light = false)
       body.position.set(0, 0.137 - 0.934, 0);
       body.rotation.set(0, PI, 0);
       pose.bank = clamp(bank, -1.2, 1.2);
-      pose.tuck = seatedTuck + 0.17 * load + 0.18 * Math.max(0, -pitch);
+      pose.tuck = seatedTuck + 0.17 * load + 0.18 * Math.max(0, -pitch) + 0.53 * support;
       pose.stand = pose.swing = pose.climb = 0;
       pose.grip = 1;
       for (let i = 0; i < 2; i++) {
         pose.palms[i].copy(palms[i]);
         pose.boots[i].copy(boots[i]);
       }
+      pose.palms[0].lerp(brace, support);
     }
     inverse.copy(body.quaternion).invert();
     for (let i = 0; i < 2; i++) {

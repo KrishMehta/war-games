@@ -11,6 +11,7 @@ import type { Rider } from '../src/rider';
 import { Motion } from '../src/rider/motion';
 import { presets } from '../src/rider/pose';
 import { saddle } from '../src/saddle';
+import { cradle } from '../src/scene/incident';
 import { ease } from '../src/sim/course';
 
 const art = {
@@ -116,4 +117,32 @@ test('the reduced wingman rig inherits every wingbeat even between pose updates'
   harness.update(1 / 120, 0.7, 0.1);
   assert.ok(local('Pelvis').distanceTo(seated) < 0.001);
   assert.ok(world('Pelvis').distanceTo(start) > 0.03);
+});
+
+test('the rescue lifts the passenger past the near shoulder and keeps both riders attached through the bank', () => {
+  const { beast, harness, local } = fit(0);
+  const seat = harness.seat, passenger = new T.Group();
+  const start = new T.Vector3(0, -3.6, 8.7);
+  const pelvis = new T.Vector3(0, 0.91, 0);
+  const resting = new T.Vector3(0.04, 0.27, 0.89);
+  for (let i = 0; i <= 90; i++) {
+    const t = i / 60;
+    beast.group.rotation.set(0.68 - t * 0.76, 2.51, -0.4 * Math.sin(t * 3), 'YXZ');
+    animate(beast, soar(t, 4 * t, -0.32));
+    harness.update(1 / 60, -0.32, 0.18, 1, 0.64, ease((t - 0.52) / 0.51));
+    const from = seat.localToWorld(start.clone());
+    passenger.position.copy(from);
+    passenger.rotation.set(-0.17, -0.41, 2.62, 'YXZ');
+    cradle(passenger, seat, t);
+    const hip = seat.worldToLocal(passenger.localToWorld(pelvis.clone()));
+    if (!i) assert.ok(passenger.position.distanceTo(from) < 1e-5);
+    if (t > 0.32 && t < 0.7) assert.ok(hip.x > 1.25 && hip.y > 0.5);
+    if (t >= 1.06) {
+      assert.ok(hip.distanceTo(resting) < 1e-5);
+      assert.ok(local('FingersL').distanceTo(new T.Vector3(0.16, 0.43, 0.87)) < 0.055);
+      assert.ok(local('FingersR').distanceTo(new T.Vector3(-0.19, 0.29, 0.43)) < 0.043);
+    }
+    assert.ok(local('BootL').distanceTo(new T.Vector3(0.45, -0.411, -0.034)) < 0.002);
+  }
+  harness.dispose();
 });

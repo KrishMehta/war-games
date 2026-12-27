@@ -916,15 +916,16 @@ export class Motion {
     // Keep the pelvis fixed and distribute the lean up the spine. Hands
     // and heels stay on the same grips through dives, rolls and breathing.
     const b = this.bones;
-    const { bank, tuck, climb, swing, boots, stand } = ride;
+    const { bank, tuck, climb, swing, boots, stand, support = 0 } = ride;
     const { breathe, t } = c;
     b.Pelvis.bone.position.set(0, 0.934, 0);
     b.Pelvis.local(-0.08 * tuck, 0, -0.024 * bank);
     b.Spine.local(-0.47 * tuck + breathe, -0.041 * bank, -0.118 * bank);
     b.Chest.local(-0.45 * tuck + breathe * 1.25, -0.088 * bank, -0.113 * bank);
     b.Neck.bone.position.copy(b.Neck.bind);
-    b.Neck.local(0.37 * tuck + 0.12 * climb, -0.075 * bank, 0.085 * bank);
-    b.Head.local(0.39 * tuck + 0.12 * climb + 0.018 * cos(t), -0.21 * bank + 0.04 * sin(t * 0.67), 0.07 * bank);
+    b.Neck.local(0.37 * tuck + 0.12 * climb - 0.13 * support, -0.075 * bank, 0.085 * bank);
+    b.Head.local(0.39 * tuck + 0.12 * climb + 0.018 * cos(t) - 0.32 * support,
+      -0.21 * bank + 0.04 * sin(t * 0.67) - 0.23 * support, 0.07 * bank);
     for (const [i, side] of sides.entries()) {
       const key = sideLabel(side);
       const foot = boots[i];

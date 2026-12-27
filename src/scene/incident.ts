@@ -9,7 +9,28 @@ import type { Flock, Mount } from './flock';
 import { V } from './kit';
 
 const a = V(), b = V(), centre = V(), eye = V();
-const rotation = new T.Euler();
+const shoulder = new T.Quaternion();
+const across = new T.Quaternion().setFromEuler(new T.Euler(0.16, PI - 0.1, -1.56, 'YXZ'));
+const hip = V(), rest = V(0.04, 0.27, 0.89);
+
+// A tumbling rider rotates about the hips, not the soles of the boots.
+// Use the saddle's own moving frame, including the dip of the shoulder.
+export function cradle(body: T.Object3D, seat: T.Object3D, progress: number) {
+  const u = ease(progress);
+  const swing = 4 * u * (1 - u);
+  hip.set(0, 0.91, 0).applyQuaternion(body.quaternion).add(body.position);
+  seat.worldToLocal(hip).lerp(rest, u);
+  // Sweep past the near side of the neck. Leave room for the shoulders
+  // to rotate clear of the dorsal plates before they settle.
+  hip.x += 2.08 * swing;
+  hip.y += 0.67 * swing;
+  hip.y = mix(hip.y, Math.max(hip.y, rest.y + 1.32 * (1 - u)), ease(progress / 0.28));
+  seat.localToWorld(hip);
+  seat.getWorldQuaternion(shoulder).multiply(across);
+  body.quaternion.slerp(shoulder, ease(progress / 0.86));
+  body.position.set(0, -0.91, 0).applyQuaternion(body.quaternion).add(hip);
+  return hip;
+}
 const release = (mount: Mount, dt: number, pose: RiderPose, position: T.Vector3, yaw: number, roll: number, pitch = 0) => {
   const rider = mount.rider!;
   if (rider.group.parent !== mount.root.parent) mount.root.parent!.add(rider.group);
@@ -31,6 +52,7 @@ function restore(m?: Mount) {
 
 export class Incident {
   private active?: Rescue;
+  private releaseYaw = 0;
 
   update(r: Rescue | undefined, dt: number, lens: Chase, flock: Flock, reduced: boolean) {
     if (this.active !== r) {
@@ -78,25 +100,21 @@ export class Incident {
     // Tairn scoops the falling rider over his left foreleg. The injured
     // passenger stays low across the neck, ahead of Violet's saddle.
     if (r.riding) {
-      const u = r.phase === 'catch' ? ease(t / 0.94) : 1;
-      flock.hero.tack!.seat.localToWorld(a.set(0.88, 0.27, 1.03));
-      a.lerp(r.origin, 1 - u);
-      release(liam, dt, { state: 'exhausted', wind: 0.8 }, a, r.liam.yaw + r.fall * 0.61, 1.62 + r.fall * 1.17,
-        -0.43 + r.fall * 0.75);
-      rotation.set(0.16, PI, -1.56, 'YXZ');
-      liam.rider!.group.quaternion.slerp(flock.hero.root.quaternion.clone()
-        .multiply(new T.Quaternion().setFromEuler(rotation)), u);
+      const rider = flock.hero.tack!.seat;
+      release(liam, dt, { state: 'exhausted', wind: 0.8 }, a.copy(r.origin), this.releaseYaw,
+        1.62 + r.fall * 1.17, -0.43 + r.fall * 0.75);
+      const passenger = cradle(liam.rider!.group, rider, r.phase === 'catch' ? t / 1.17 : 1);
       if (r.phase === 'catch') {
-        const rider = flock.hero.tack!.seat;
-        centre.copy(a).lerp(rider.localToWorld(b.set(0, 0.64, 0)), 0.33);
-        const left = reduced ? 5 : 8.8 - 5.58 * ease(t / 2.31);
-        rider.localToWorld(eye.set(left, 4.28, 3.87));
-        lens.frame(centre, eye, 0, 46);
+        const push = reduced ? 0 : ease((t - 0.15) / 2.16);
+        centre.copy(passenger).lerp(rider.localToWorld(b.set(0, 0.63, 0.12)), 0.38 + 0.11 * push);
+        rider.localToWorld(eye.set(mix(10.35, 2.48, push), mix(6.39, 1.93, push), mix(4.28, 2.92, push)));
+        lens.frame(centre, eye, 0, mix(48, 39, push));
       }
     } else {
       const fall = r.fall;
+      this.releaseYaw = r.liam.yaw + fall * 0.61;
       release(liam, frozen ? 0 : dt, { state: 'fall', wind: 1, vertical: -17 },
-        a.copy(r.target), r.liam.yaw + fall * 0.61, 1.62 + fall * 1.17, -0.43 + fall * 0.75);
+        a.copy(r.target), this.releaseYaw, 1.62 + fall * 1.17, -0.43 + fall * 0.75);
       if (!r.diving) {
         centre.copy(r.target).lerp(r.f, 0.074);
         eye.copy(translate(r.target, r.f.yaw, 12, -7.4, -6.6));

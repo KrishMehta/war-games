@@ -198,6 +198,8 @@ export class View {
       run.mode === 'night' ? wardLight(f.z, reduced) : 0);
     flock.start(battle?.stopped ? 0 : dt, f, clock, start ? { mount: m, fly: launch, impact: impact * 0.88,
       reach: (1 - ease((t - 5.14) / 0.88)), watch: 0.37 * impact } :
+      rescue?.phase === 'catch' ? { mount: 1, fly: 1, impact: 0,
+        support: ease((rescue.age - 0.6) / 0.59) * (1 - ease((rescue.age - 2.27) / 0.28)) } :
       battle?.breath !== undefined && battle.breath < 1 ? { mount: 1, fly: 1, impact: 0, jaw: Math.sin(PI * battle.breath) } : run.landing?.stance, stand);
     this.slipstream.update(flock.hero.beast, f, clock, darkness, !reduced && !title && !display &&
       !close && !run.result && !run.landing?.active && !border?.waiting && !rescue?.stopped && !battle?.stopped);
