@@ -23,6 +23,12 @@ Choose **Tutorials** to practice ten scenarios or open **Rider powers** for a le
 
 Use **Skip tip** for one instruction. Pause to hide the guide or bring it back for the current flight. **Settings** → **In-flight tutorials** changes the default. You can still start lessons from **Tutorials** when that setting is off.
 
+## Graphics
+
+Use **Settings** → **Graphics** to choose **Auto**, **High** or **Low**. Auto adjusts resolution during flight. High adds finer shadows and edges on supported displays. Low uses a lighter mist and reflection effect. Turn on **Reduced Motion** for a steadier launch, softer effects and no wingtip trails.
+
+The [graphics review](GRAPHICS.md) covers the lighting, mounts, story scenes, controls, accessibility and performance checks.
+
 ## Controls
 
 | Action | Keyboard and mouse | Standard controller |
@@ -64,6 +70,7 @@ node scripts/smoke.mjs
 node scripts/tutorial-check.mjs
 node scripts/tutorial-check.mjs --phone --chain
 node scripts/rescue-check.mjs --phone
+node scripts/graphics-check.mjs
 node scripts/measure.mjs
 ```
 

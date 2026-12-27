@@ -9,6 +9,12 @@ Work on `main` with Node.js 24. The project builds independently. Use `npm ci`, 
 - Added the eleven-pair gallery, practice and drills, settings, [sound mix](SOUND.md), interrupted download recovery, projected shadows, touch layout checks and opening scene warm-up.
 - Added in-flight guidance and 21 replayable lessons in `src/tutorial/`. The instructor checks live objectives and records learned skills in `war-games.v1`. Checkpoint recovery carries the lure through to a later interception.
 
+## Graphics Release
+
+The comparison starts from `7e24fa1`. See [GRAPHICS.md](GRAPHICS.md) for changes to the valley, mounts, pursuit, rescue, deployment, HUD and quality settings. The last scene change at `81b36bc` adds the launch flock. The contour asset can be regenerated from the supplied terrain with `node --import tsx scripts/valley-chart.mjs`. The production build uses the tracked SVG.
+
+Use `.work/graphics/logs/` for playtest reports, `.work/graphics/router/` for the isolated baseline and `showcase/graphics/` for the local comparison and footage. None of these files are public. Keep releases on the private game remote.
+
 ## Browser Checks
 
 Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome for the desktop paths. Add `--phone` to the rescue, border, battle, practice, roster and options checks for landscape touch. The browser tests use fresh profiles. The deterministic scenarios control animation time and send input through the browser.
@@ -27,6 +33,7 @@ Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome 
 | `gamepad-check` | Standard browser Gamepad API with a simulated controller |
 | `recovery-check` | Broken transfers, retry, blocked storage and Gauntlet save isolation |
 | `smoke` | Real-time reload, handoff, output audio, pause and saved match. Also supports `--webkit` and `--firefox` with installed Playwright browsers |
+| `graphics-check` | Auto, High, Low, adaptive resizing, paused viewport changes and reload. Add `--phone` or `--compact` to test touch or disable floating-point color targets |
 | `measure` | Unmodified frame intervals on desktop and a landscape touch viewport. Writes JSON under `.work/perf/` |
 
 ## Production
