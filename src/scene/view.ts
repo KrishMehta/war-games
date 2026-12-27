@@ -190,7 +190,7 @@ export class View {
     if (run.landing?.active) touchdown(lens, flock.hero, run.landing, clock, reduced);
     if (!display && f.index === 0 && (!battle || battle.alive === 2)) {
       if (title) {
-        const a = translate(f, 0.78, 15 + 4 * Math.sin(t * 0.28), -3 + 2 * Math.cos(t * 0.35), 5.05 + 1.17 * Math.sin(t));
+        const a = translate(f, 0.78, 14.5 + 3.1 * Math.sin(t * .28), -1.5 + 1.2 * Math.cos(t * .35), 5.72 + .92 * Math.sin(t));
         flock.wingman(-1, dt, { ...a, yaw: f.yaw + 0.19, pitch: -0.06, roll: 0.08 }, t, camera);
       } else if (start && t < 6.2) {
         const bird = flock.companion;
@@ -205,8 +205,8 @@ export class View {
       for (const [i, index] of [8, 1, 10].entries()) {
         if (index === f.index) continue;
         // Wrap beyond both edges, even on a wide landscape phone.
-        const x = ((t * 18.5 + 290) % 537) - 342;
-        const p = translate(f, 0.78, 147 + i * 19, x - 29 * i, -12.5 + 4.1 * i + Math.cos(t * 0.72 + i) * 1.8);
+        const x = ((t * 18.5 + 288) % 537) - 342;
+        const p = translate(f, 0.78, 134 + i * 22, x - 26 * i, -10.5 + 5.17 * i + Math.cos(t * .72 + i) * 2.3);
         flock.wingman(index, dt, { ...p, yaw: PI * 0.72, pitch: 0.04, roll: -0.12 }, t, camera);
       }
     }

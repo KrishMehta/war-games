@@ -1,5 +1,6 @@
 import * as T from 'three';
 
+import { bondFor } from '../drake/bonds';
 import { portraitFrames } from '../rider/portrait';
 import { clamp, damp, ease, mix, PI, wrap, type Point } from '../sim/course';
 import type { Flight } from '../sim/flight';
@@ -7,6 +8,7 @@ import type { Ground } from '../sim/land';
 import { landing } from './field';
 import { V } from './kit';
 
+const fromEye = V(), fromTarget = V();
 const target = V(), eye = V(), direction = V(), ray = V();
 
 export class Chase {
@@ -16,6 +18,7 @@ export class Chase {
   yaw = 0;
   pitch = 0;
   private fov = 52;
+  private room = 1;
 
   resize(w: number, h: number) {
     this.camera.aspect = w / h;
@@ -68,10 +71,11 @@ export class Chase {
   title(f: Flight, t: number, reduced: boolean) {
     const wide = this.camera.aspect > 1.1;
     const u = reduced ? 0 : Math.sin(t * 0.167);
-    const angle = 0.84 + 0.054 * u;
-    eye.set(f.x - Math.sin(angle) * 16.8, f.y + 4.28 + u * 0.72, f.z + Math.cos(angle) * 16.8);
-    target.set(f.x, f.y - 0.54, f.z);
-    this.set(eye, target, wide ? 49 : 65, 0, wide ? 0.515 : 0);
+    const angle = .846 + .053 * u;
+    const distance = wide ? 16.85 : 17.5;
+    eye.set(f.x - Math.sin(angle) * distance, f.y + 3.16 + u * .66, f.z + Math.cos(angle) * distance);
+    target.set(f.x, f.y - .057, f.z);
+    this.set(eye, target, wide ? 49.5 : 65, 0, wide ? .537 : 0);
   }
 
   mount(f: Flight, clock: number, scale: number, reduced: boolean) {
@@ -83,10 +87,10 @@ export class Chase {
     }
     const m = clamp((clock - 0.38) / 3.8), a = ease((m - 0.02) / 0.71);
     const sweep = ease((m - 0.41) / 0.47), back = ease((m - 0.61) / 0.4);
-    const open = ease((clock - 4.03) / 1.57);
+    const open = ease((clock - 3.98) / 1.62);
     const theta = (0.956 - 0.92 * sweep) * (1 - open);
-    const dist = mix((7.18 - 0.65 * a + 0.42 * back) * scale, 19.1, open);
-    const up = mix((1.81 + 5.61 * a + 0.66 * back - 3.38) * scale, 8.4, open);
+    const dist = mix((7.64 - 1.34 * a + .53 * back) * scale, 21.3, open);
+    const up = mix((1.93 + 5.38 * a + .7 * back - 3.38) * scale, 9.62, open);
     eye.set(f.x + Math.sin(theta) * dist, f.y + up, f.z - Math.cos(theta) * dist);
     target.set(f.x + 2.86 * (1 - ease((m - 0.425) / 0.425)) * scale,
       f.y + mix((1.025 + 4.37 * ease((m - 0.07) / 0.74) - 3.38) * scale, 1.18, open),
@@ -94,36 +98,62 @@ export class Chase {
     this.set(eye, target, mix(49 - 9 * a + 4 * back, 53, open));
   }
 
-  chase(dt: number, f: Flight, land: Ground, reduced: boolean, snap = false) {
-    const turn = reduced ? 17 : 9;
-    this.yaw = snap ? f.yaw : this.yaw + wrap(f.yaw - this.yaw) * (1 - Math.exp(-turn * dt));
-    this.pitch = snap ? f.pitch : damp(this.pitch, f.pitch, 9, dt);
-    const yaw = this.yaw + this.angle;
-    const pitch = clamp(this.pitch * 0.9 + this.tilt - 0.235, -1.4, 1.27);
-    const speed = ease((f.speed - 20) / 33);
-    const size = clamp(1.72 / this.camera.aspect, 1, 1.36);
-    const lead = 5.65 * size;
-    direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    target.copy(f).addScaledVector(direction, lead);
-    target.y += 6.46;
-    const length = (35.9 + 2.6 * speed) * size;
+  private frameFlight(f: Flight, yaw: number, pitch: number, speed: number, angle: number) {
+    const scale = clamp(1.66 / this.camera.aspect, .96, 1.44);
+    const mount = mix(.78, 1, clamp(bondFor(f.index)[0].scale / 1.12));
+    const length = (31.7 + 1.65 * speed) * scale * mount;
+    const climb = Math.sin(pitch), level = Math.cos(pitch);
+    const lateral = Math.sin(yaw), forward = -Math.cos(yaw);
+    direction.set(lateral * level, climb, forward * level);
+    // Carry the saddle position up and down with the frame. A world-Y
+    // offset used to vanish in a dive, hiding the rider behind the tail.
+    const lift = length * Math.tan(angle * PI / 360) * .338;
+    target.set(-lateral * climb, level, -forward * climb).multiplyScalar(lift).add(f);
     eye.copy(target).addScaledVector(direction, -length);
+    return length;
+  }
+
+  chase(dt: number, f: Flight, land: Ground, reduced: boolean, snap = false) {
+    const turn = reduced ? 17 : 8.8;
+    this.yaw = snap ? f.yaw : this.yaw + wrap(f.yaw - this.yaw) * (1 - Math.exp(-turn * dt));
+    this.pitch = snap ? f.pitch : damp(this.pitch, f.pitch, 9.7, dt);
+    const speed = ease((f.speed - 20) / 33);
+    const yaw = this.yaw + this.angle;
+    const pitch = clamp(this.pitch * .93 + this.tilt - .164, -1.44, 1.27);
+    const goal = reduced ? 55 : 52.4 + 8.1 * speed;
+    this.fov = snap ? goal : damp(this.fov, goal, 3.3, dt);
+    const length = this.frameFlight(f, yaw, pitch, speed, this.fov);
+
+    // Sweep from the saddle towards the lens. Shorten immediately at rock
+    // and ease out when clear, so a crenellation cannot fling the eye back.
     const origin = ray.copy(f);
-    origin.y += 2.3;
-    const step = direction.copy(eye).sub(origin).multiplyScalar(0.1);
-    for (let k = 1; k <= 10; k++) {
+    origin.y += 2.15;
+    const segments = Math.ceil(length / 1.8);
+    const step = direction.copy(eye).sub(origin).multiplyScalar(1 / segments);
+    let room = 1;
+    let raise = 0;
+    for (let k = 1; k <= segments; k++) {
       origin.add(step);
-      const floor = land.top(origin.x, origin.z, 0.7) + 1.7;
-      if (floor < origin.y) continue;
-      if (floor - origin.y < 3.5) eye.y = Math.max(eye.y, floor);
-      else {
-        eye.copy(origin).addScaledVector(step, -1.4);
-        eye.y = Math.max(eye.y, f.y + 3.2);
+      const floor = land.top(origin.x, origin.z, .93) + 1.9;
+      const height = floor - origin.y;
+      if (height < 0) continue;
+      if (height < 3.6 || k < 3) {
+        raise = Math.max(raise, height * segments / k);
+      } else {
+        room = (k - 1.4) / segments;
         break;
       }
     }
-    this.fov = damp(this.fov, reduced ? 55 : 53 + 8 * speed, 3, dt);
-    this.set(eye, target, this.fov, reduced ? 0 : f.roll * 0.105);
+    this.room = snap ? room : Math.min(room, damp(this.room, room, 4.7, dt));
+    origin.copy(f);
+    origin.y += 2.15;
+    eye.lerpVectors(origin, eye, this.room);
+    eye.y = Math.max(eye.y + this.room * Math.min(raise, 12), land.top(eye.x, eye.z, .94) + 1.93);
+    if (this.room < 1) {
+      eye.y = Math.max(eye.y, f.y + 10 * (1 - this.room));
+      target.lerp(origin, 1 - this.room);
+    }
+    this.set(eye, target, this.fov, reduced ? 0 : f.roll * .097);
   }
 
   flyby(f: Flight, time: number, reduced: boolean) {
@@ -132,15 +162,27 @@ export class Chase {
     const end = ease((time - 8.25) / 2.34);
     const yaw = mix(mix(PI, 2 * PI - 1.02, t), f.yaw + 2 * PI, end);
     const pitch = mix(-0.26, -0.79, t * (1 - end));
-    const range = mix(mix(19.7, 26.2, end), 46, t * (1 - end));
-    eye.set(f.x - range * Math.sin(yaw) * Math.cos(pitch), f.y - range * Math.sin(pitch) + mix(3.31, 6.42, end),
+    const range = mix(mix(22.03, 31.4, end), 48, t * (1 - end));
+    eye.set(f.x - range * Math.sin(yaw) * Math.cos(pitch), f.y - range * Math.sin(pitch) + mix(3.96, 5.3, end),
       f.z + range * Math.cos(yaw) * Math.cos(pitch));
-    target.set(f.x + 5 * Math.sin(yaw), f.y + mix(1.13, 5.1, end), f.z - 5 * Math.cos(yaw));
+    target.set(f.x + 4.8 * Math.sin(yaw), f.y + mix(1.18, 5.1, end), f.z - 4.8 * Math.cos(yaw));
     if (reduced) {
       eye.set(f.x + 18, f.y + 11, f.z - 12);
       target.copy(f);
     }
-    this.set(eye, target, 53);
+    // Hand back the controls with exactly the same lens as the first
+    // interactive frame, including the wider boom on square displays.
+    const settle = ease((time - 9.28) / 1.36);
+    const speed = ease((f.speed - 20) / 33);
+    const fov = mix(53, reduced ? 55 : 52.4 + 8.1 * speed, settle);
+    if (settle > 0) {
+      fromEye.copy(eye);
+      fromTarget.copy(target);
+      this.frameFlight(f, f.yaw, f.pitch * .93 - .164, speed, fov);
+      eye.lerp(fromEye, 1 - settle);
+      target.lerp(fromTarget, 1 - settle);
+    }
+    this.set(eye, target, fov, reduced ? 0 : f.roll * .097 * settle);
   }
 
   frame(centre: T.Vector3, from: T.Vector3, shift: number, fov = 41) {
