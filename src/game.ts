@@ -580,12 +580,12 @@ class Game {
         }
       }
       if (playing) this.updateCoach();
+      this.view.adapt(elapsed);
       this.view.render(this.run, dt, this.input.look, this.journal.data.settings.reduced, alarm, this.display);
       if (this.run.result) this.results();
       else if (playing && this.run.border?.isChoice) this.choice();
       else if (playing && this.coach.finishLesson) this.choose('skip');
       else if (playing) this.hud.paint(this.run, this.view.lens.camera, this.journal.data.settings.invert, this.coach);
-      this.view.adapt(elapsed);
     }
     const { f, time, launching } = this.run;
     if (launching) {

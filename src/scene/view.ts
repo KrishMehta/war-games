@@ -56,6 +56,7 @@ export class View {
   private rig = new T.Group();
   readonly land;
   private scale = 1;
+  private resizePending = true;
   private budget: number[] = [];
   private lastChange = 0;
   private small = matchMedia('(pointer:coarse)').matches;
@@ -87,17 +88,16 @@ export class View {
     this.rigging = new Rigging(this.rig, stage.kit);
     stage.scene.add(this.rig);
     stage.scene.add(this.egg);
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => { this.resizePending = true; });
   }
 
-  resize() {
+  private resize() {
+    this.resizePending = false;
     const w = innerWidth, h = innerHeight;
     const cap = this.small ? (this.quality >= 2 ? 1480 : 1160) : [1440, 1640, 2070, 2680][this.quality];
     const density = this.quality === 3 ? Math.max(1.24, devicePixelRatio) : devicePixelRatio;
     const ratio = Math.min(density, cap / Math.max(w, h)) * this.scale;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h, false);
+    this.renderer.setDrawingBufferSize(w, h, ratio);
     this.lens.resize(w, h);
   }
 
@@ -108,7 +108,7 @@ export class View {
     this.scale = 1;
     this.stage.setQuality(this.quality);
     setRiderTextureQuality(this.quality);
-    this.resize();
+    this.resizePending = true;
   }
 
   adapt(seconds: number) {
@@ -129,7 +129,7 @@ export class View {
     } else if (avg < 1.035 * target && this.scale < 1) this.scale = Math.min(1, this.scale + 0.04);
     else return;
     this.lastChange = performance.now();
-    this.resize();
+    this.resizePending = true;
   }
 
   async ready(run: Sortie, reduced: boolean) {
@@ -154,6 +154,9 @@ export class View {
   }
 
   render(run: Sortie, dt: number, look: { x: number; y: number; z: number }, reduced: boolean, alarm = false, display?: Inspection) {
+    // A buffer resize erases the last frame. Commit only when we are
+    // about to replace it, even for menu changes made during a pause.
+    if (this.resizePending) this.resize();
     const { stage, lens, flock } = this;
     const { f, clock, border, battle } = run;
     const darkness = alarm ? 1 : battle ? 0.28 : border?.darkness ?? 0;
