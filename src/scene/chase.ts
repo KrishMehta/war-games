@@ -185,6 +185,22 @@ export class Chase {
     this.set(eye, target, fov, reduced ? 0 : f.roll * .097 * settle);
   }
 
+  report(seat: T.Object3D, victory: boolean) {
+    const aspect = this.camera.aspect;
+    const wide = aspect > 1.85;
+    if (victory) {
+      target.set(-0.44, 0.35, 0);
+      eye.set(-3.67, 3.47, 1.75);
+    } else {
+      // Frame the carrier and the entire wind-blown fork on the open
+      // side of the report. Wider screens make more room for controls.
+      target.set(1.57, 1.24, -2.07);
+      eye.set(9.3, 6.35, 2.16);
+    }
+    eye.sub(target).multiplyScalar(Math.max(1, 1.55 / aspect)).add(target);
+    this.frame(seat.localToWorld(target), seat.localToWorld(eye), wide ? 0.544 : 0.485);
+  }
+
   frame(centre: T.Vector3, from: T.Vector3, shift: number, fov = 41) {
     this.set(from, centre, fov, 0, shift);
   }

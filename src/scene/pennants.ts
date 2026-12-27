@@ -169,6 +169,22 @@ class Colours {
 
 const tip = new T.Euler(-0.07, -0.38, -0.158, 'YXZ');
 
+// In flight magnify the distant standard. Keep its socket fixed to the
+// saddle even when the report cuts to a close-up far from the player.
+export function mountStandard(flag: T.Object3D, seat: T.Object3D, range: number, close: boolean) {
+  const scale = close ? 0.72 : 1 + clamp((range - 65) / 390) * 0.86;
+  flag.scale.setScalar(scale);
+  flag.quaternion.setFromEuler(tip);
+  flag.position.set(0, 2.56 * scale, 0).applyQuaternion(flag.quaternion);
+  flag.position.x += 0.425;
+  flag.position.y -= 0.34;
+  flag.position.z -= 0.33;
+  seat.localToWorld(flag.position);
+  seat.getWorldQuaternion(base);
+  flag.quaternion.premultiply(base);
+}
+const base = new T.Quaternion();
+
 export class Signals {
   readonly root = new T.Group();
   private readonly flag = new Colours(6.47, 2.16, weave(true), true);
@@ -178,7 +194,6 @@ export class Signals {
   private last = -2;
   private toss = -2;
   private from = V();
-  private top = V();
   private orientation = new T.Quaternion();
 
   constructor(scene: T.Scene) {
@@ -220,14 +235,9 @@ export class Signals {
     const seat = (match.holder < 0 ? flock.hero : flock.mount(c.index))!.tack!.seat;
     // Fasten the staff to the cantle. Let the cloth trail off the left
     // shoulder so the player can read it even when looking straight ahead.
-    this.top.set(0.85, 2.18, -0.35);
-    seat.localToWorld(this.top);
-    seat.getWorldQuaternion(flag.quaternion);
-    this.orientation.setFromEuler(tip);
-    flag.quaternion.multiply(this.orientation);
-    flag.position.copy(this.from).lerp(this.top, ease(u));
+    mountStandard(flag, seat, distance(match.f, c), match.danger >= 1);
+    flag.position.lerp(this.from, 1 - ease(u));
     flag.position.y += 7.3 * Math.sin(u * Math.PI);
-    flag.scale.setScalar(1 + clamp((distance(match.f, c) - 65) / 390) * 0.86);
     this.flag.wave(t);
     for (const [i, u] of match.rivals.entries()) {
       const r = this.pennants[i];

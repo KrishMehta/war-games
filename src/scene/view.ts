@@ -268,14 +268,11 @@ export class View {
     if (title) this.signals.parade(flock.mount(f.index === 8 ? 1 : 8), t);
     else this.signals.update(flock, run.match?.drill ? undefined : run.match);
     if (run.match) flightEffects(run.match, this.air, this.signals.standard, reduced);
-    if (run.result && run.match && (run.match.eggCarrier || run.result.title === 'Flag captured')) {
+    if (run.result && run.match && ((run.result.won && run.match.eggCarrier) || run.match.danger >= 1)) {
       const victory = run.result.won;
       const subject = victory ? run.match.eggCarrier! : run.match.carrier;
       const mount = subject === f ? flock.hero : flock.mount(subject.index)!;
-      const seat = mount.tack!.seat;
-      const centre = seat.localToWorld(new T.Vector3(victory ? -0.44 : 0.61, victory ? 0.35 : 1.21, 0));
-      const eye = seat.localToWorld(new T.Vector3(victory ? -3.67 : 7.1, victory ? 3.47 : 6.4, victory ? 1.75 : 3.3));
-      lens.frame(centre, eye, 0.485);
+      lens.report(mount.tack!.seat, victory);
     }
     const nearWall = (stand || Math.hypot(f.x, f.z + 28) < 365) && !this.land.frontier;
     stage.course.root.visible = this.rig.visible = nearWall;

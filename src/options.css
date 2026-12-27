@@ -1,4 +1,4 @@
-[data-screen="settings"] #menu, [data-screen="controls"] #menu { background: #060910bf; }
+[data-screen="settings"] #menu, [data-screen="controls"] #menu, [data-screen="credits"] #menu { background: #060910bf; }
 .ledger {
   margin: auto; width: min(89vw, 134dvh, 68em); padding: 3.1dvh 4vw 2dvh;
   background: var(--vellum), linear-gradient(105deg,#141e2aef,#0b1018e2 53%,#101823ec);
