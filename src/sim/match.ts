@@ -101,6 +101,10 @@ export class Match {
   notice: Notice | null = null;
   result: Result | null = null;
   rescue?: Rescue;
+  // Transient action receipts for the flight effects. Capture only
+  // successful actions, independently of text priority and cooldowns.
+  cast?: { at: number; from: Point; targets: Wingman[] };
+  response?: { at: number; intercepted?: Wingman };
   private sent = 0;
   private regroup = false;
 
@@ -172,6 +176,7 @@ export class Match {
   get retrieval() { return this.f.index === 1 && !this.power && this.holder >= 0 && this.time > this.changed + 1.25 && this.exchange(90) === -1; }
   get targeting() { return this.focus < 0 ? (this.holder < 0 ? 'Escort' : this.holderName) : towers[this.focus].name; }
   get flagged() { return this.holder < 0 ? this.f.index : this.carrier.index; }
+  get signalAge() { return this.signal < 0 ? Infinity : this.time - this.sent; }
   get searchProgress() { return clamp(this.search / 3.6); }
   get intel() { return this.checked; }
 
@@ -283,6 +288,8 @@ export class Match {
   private usePower() {
     const i = this.f.index;
     if (this.power) return this.say('Recover for ' + this.power + ' s.');
+    const { x, y, z } = this.carrier;
+    let targets: Wingman[] = [];
     if (i === 1) {
       if (!this.retrieval) return this.say('Retrieval needs a clear path to the carrier within 90 m.');
       this.relay(-1, false);
@@ -299,11 +306,12 @@ export class Match {
       this.say('Farsight   Watch for the turn from farther out.', 3);
     } else {
       const range = powerRange[i];
-      const close = this.rivals.filter(u => this.inReach(u));
-      if (!close.length) return this.say('Close to within ' + range + ' m of a pursuer.');
-      for (const u of close) u.staggered = this.time + (i === 5 ? 6 : 8);
+      targets = this.rivals.filter(u => this.inReach(u));
+      if (!targets.length) return this.say('Close to within ' + range + ' m of a pursuer.');
+      for (const u of targets) u.staggered = this.time + (i === 5 ? 6 : 8);
       this.danger = Math.max(0, this.danger - 0.31);
     }
+    this.cast = { at: this.time, from: { x, y, z }, targets };
     this.powerUntil = this.time + 22;
     this.chime(i === 0 ? 'call' : 'signal');
     if (i !== 10) this.say(skills[i][0] + '   ·   ' + skills[i][1], 3.8);
@@ -340,6 +348,7 @@ export class Match {
       opponent.staggered = this.time + 8.4;
       this.danger = Math.max(0, this.danger - 0.35);
       this.safeUntil = this.time + 3.5;
+      this.response = { at: this.time, intercepted: opponent };
       this.counters++;
       this.scatterUntil = this.time + 4.25;
       this.chime('hit', opponent);
@@ -348,6 +357,7 @@ export class Match {
       const near = this.rivals.filter(r => this.canDivert(r));
       if (!near.length) return this.say('Move within 222 m of a flag hunter to draw them off.');
       for (const u of near) u.diverted = this.time + 8.2;
+      this.response = { at: this.time };
       this.lure = this.time + 8.2;
       this.scatterUntil = this.time + 6;
       this.chime('call');

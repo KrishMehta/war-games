@@ -16,6 +16,7 @@ import { spire } from '../sim/match';
 import { Keeps, crystalEgg } from './keeps';
 import { closeUp, siege } from './siege';
 import { Venin } from './venin';
+import { flightEffects } from './signets';
 import { Signals } from './pennants';
 import { Chase } from './chase';
 import { Flock } from './flock';
@@ -263,6 +264,7 @@ export class View {
     else this.lightning.update(age, spire, camera, reduced, true, rescue?.origin);
     if (title) this.signals.parade(flock.mount(f.index === 8 ? 1 : 8), t);
     else this.signals.update(flock, run.match?.drill ? undefined : run.match);
+    if (run.match) flightEffects(run.match, this.air, this.signals.standard, reduced);
     if (run.result && run.match && (run.match.eggCarrier || run.result.title === 'Flag captured')) {
       const victory = run.result.won;
       const subject = victory ? run.match.eggCarrier! : run.match.carrier;

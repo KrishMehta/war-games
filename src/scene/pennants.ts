@@ -186,6 +186,8 @@ export class Signals {
     scene.add(this.root);
   }
 
+  get standard() { return this.flag.root.position; }
+
   parade(leader: Mount | undefined, time: number) {
     const seat = leader?.tack?.seat;
     this.root.visible = !!seat;

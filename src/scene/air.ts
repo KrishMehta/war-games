@@ -1,6 +1,7 @@
 import * as T from 'three';
 
 import { ease, type Point } from '../sim/course';
+import { Ribbons } from './ribbons';
 import { random } from './kit';
 import { landing } from './field';
 
@@ -207,6 +208,7 @@ const frac = (n: number) => n - Math.floor(n);
 export class Air {
   readonly group = new T.Group();
   readonly motes: Sprays;
+  readonly ribbons: Ribbons;
   readonly plume: Sprays;
   readonly flame: Sprays;
   readonly chips: Sprays;
@@ -216,6 +218,7 @@ export class Air {
   private readonly grit = Array.from({ length: 190 }, () => [this.random(), this.random(), this.random(), this.random()]);
 
   constructor(scene: T.Scene, flow: T.Texture, private sources: Point[]) {
+    this.ribbons = new Ribbons(this.group, flow);
     this.motes = new Sprays(this.group, 1200, flow, mote, 22, true);
     this.plume = new Sprays(this.group, 520, flow, dust, 18);
     this.flame = new Sprays(this.group, 170, flow, heat, 19);
@@ -238,6 +241,7 @@ export class Air {
     this.chips.draw(t);
     this.flame.draw(t);
     this.motes.draw(t);
+    this.ribbons.draw(t);
     this.plume.draw(t);
   }
 
