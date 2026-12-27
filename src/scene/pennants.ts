@@ -4,10 +4,10 @@ import { blade, wing } from '../emblem';
 import { dragons, type Dragon } from '../drake/bonds';
 import { Shell } from '../drake/loft';
 import { clamp, ease } from '../sim/course';
-import { distance, translate } from '../sim/land';
+import { distance } from '../sim/land';
 import type { Match } from '../sim/match';
 import type { Flock, Mount } from './flock';
-import { V } from './kit';
+import { random, V } from './kit';
 
 // The anonymous opposing patrols wear closed, crested helmets and a split
 // red surcoat. None takes a named cadet's portrait or bond.
@@ -57,34 +57,86 @@ function weave(fourth: boolean) {
   canvas.width = 768;
   canvas.height = 288;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = fourth ? '#11121d' : '#a3120f';
+  const warp = ctx.createLinearGradient(0, 0, 24, 288);
+  warp.addColorStop(0, fourth ? '#191e2e' : '#bd191a');
+  warp.addColorStop(0.41, fourth ? '#080c17' : '#991114');
+  warp.addColorStop(1, fourth ? '#282334' : '#ca2a1b');
+  ctx.fillStyle = warp;
   ctx.fillRect(0, 0, 768, 288);
-  ctx.strokeStyle = fourth ? '#ffcd6f' : '#ffdead';
-  for (const y of [9, 22, 266, 279]) {
-    ctx.lineWidth = y === 9 || y === 279 ? 9 : 3;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(768, y); ctx.stroke();
-  }
-  ctx.fillStyle = fourth ? '#ffdd8b' : '#ffeece';
+  const thread = ctx.createLinearGradient(0, 0, 0, 288);
+  thread.addColorStop(0, fourth ? '#ffdf92' : '#fff2d9');
+  thread.addColorStop(0.38, fourth ? '#dc9e46' : '#f4dcc5');
+  thread.addColorStop(0.7, fourth ? '#fff2b5' : '#fff5d6');
+  thread.addColorStop(1, fourth ? '#d6a053' : '#eeb694');
+  const stitch = (path: string, thickness: number) => {
+    ctx.strokeStyle = thread;
+    ctx.lineWidth = thickness;
+    ctx.stroke(new Path2D(path));
+  };
+  stitch('M768 7H6V281H768', 11);
+  stitch('M768 22H21V266H768', 3);
+  stitch('M753 24L671 144L753 264', 5);
+  stitch('M724 22L640 144L724 266', 2);
+  ctx.fillStyle = thread;
+  ctx.shadowColor = '#05050c';
+  ctx.shadowBlur = 3.5;
+  ctx.shadowOffsetY = 3;
   if (fourth) {
     ctx.save();
-    ctx.translate(50, 52);
-    ctx.scale(1.68, 1.68);
+    ctx.translate(49, 46);
+    ctx.scale(1.74, 1.74);
     ctx.fill(new Path2D(wing), 'evenodd');
     ctx.fill(new Path2D(blade), 'evenodd');
     ctx.translate(220, 0);
     ctx.scale(-1, 1);
     ctx.fill(new Path2D(wing), 'evenodd');
     ctx.restore();
+    for (const x of [67, 412]) {
+      ctx.fill(new Path2D(`M${x} 117l10 26 -10 26 -10 -26Z`));
+    }
   }
-  for (const x of fourth ? [473, 506] : [55, 142, 229, 316]) {
-    ctx.beginPath();
-    ctx.moveTo(x, 28); ctx.lineTo(x + 133, 144); ctx.lineTo(x, 260);
-    ctx.lineTo(x + 66, 144); ctx.closePath(); ctx.fill();
+  for (const x of fourth ? [451, 522] : [49, 178, 307, 436]) {
+    const w = fourth ? 88 : 126;
+    ctx.fill(new Path2D(`M${x} 42l${w} 102 -${w} 102 ${w - (fourth ? 45 : 78)} -102Z`));
   }
+  ctx.shadowColor = 'transparent';
+  ctx.setLineDash([6, 4]);
+  for (const y of [16, 272]) stitch(`M15 ${y}H767`, 2);
+  const fabric = ctx.getImageData(0, 0, 768, 288);
+  const rand = random(fourth ? 724 : 421);
+  for (let y = 0, k = 0; y < 288; y++) {
+    const weft = 0.96 + 0.08 * rand();
+    for (let x = 0; x < 768; x++, k += 4) {
+      const relief = (0.85 + rand() * 0.32) * ((x + 2*y) % 4 === 1 ? 0.82 : 1.02);
+      for (let c = 0; c < 3; c++) fabric.data[k+c] *= weft * relief;
+    }
+  }
+  ctx.putImageData(fabric, 0, 0);
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+// Pin the hoist. Propagate long gusts and shorter ripples with different
+// speeds along both hems. Shape the fork before bending to preserve the dye.
+export function ripple(g: T.PlaneGeometry, t: number, length: number, width: number) {
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i) - 0.5;
+    const s = u * (1 - 0.183 * (1 - 2*Math.abs(v)));
+    const long = 9.3*s - t*5.85 + v*0.76;
+    const furl = 18.2*s - t*9.68 + v*1.8;
+    const gust = Math.sin(long) * 0.079 + Math.sin(furl) * 0.023;
+    const hem = Math.sin(31*s - t*13.8 + v) * 0.011 * s;
+    const fold = Math.cos(v*13 - s*2.4 + t*1.92) * 0.052 * Math.sin(s*Math.PI);
+    const twist = s * (0.39*Math.cos(furl*0.73) + 0.191*Math.sin(long*0.44));
+    const x = length*s*(0.207 + gust + hem) + width*(fold + v*Math.sin(twist));
+    const y = width*(v*Math.cos(twist) + s*(0.12*Math.cos(long) + 0.038*Math.sin(furl) - 0.086));
+    position.setXYZ(i, x, y, -length*s*(0.948 - Math.abs(gust)*0.43));
+  }
+  position.needsUpdate = true;
+  g.computeVertexNormals();
 }
 
 class Colours {
@@ -92,33 +144,26 @@ class Colours {
   private cloth: T.Mesh<T.PlaneGeometry, T.MeshStandardMaterial>;
   constructor(private length: number, private width: number, tex: T.Texture, pole = false) {
     const material = new T.MeshStandardMaterial({
-      map: tex, side: T.DoubleSide, roughness: 0.86, emissiveMap: tex,
-      emissive: 0xffffff, emissiveIntensity: pole ? 0.62 : 0.52
+      map: tex, side: T.DoubleSide, roughness: 0.72, emissiveMap: tex,
+      emissive: 0xffffff, emissiveIntensity: pole ? 0.45 : 0.64
     });
-    this.cloth = new T.Mesh(new T.PlaneGeometry(length, width, 24, 6), material);
+    this.cloth = new T.Mesh(new T.PlaneGeometry(length, width, pole ? 40 : 20, pole ? 12 : 6), material);
     this.cloth.frustumCulled = false;
     if (pole) {
-      const staff = new T.Mesh(new T.CylinderGeometry(0.038, 0.053, 3.76, 9),
-        new T.MeshStandardMaterial({ color: 0xd6b565, roughness: 0.31, metalness: 0.58 }));
-      staff.position.y = -0.69;
+      const profile = [
+        [0,-2.56],[.074,-2.56],[.048,-1.19],[.093,-1.17],[.093,-1.05],[.044,-1.01],
+        [.044,.99],[.092,1.03],[.092,1.13],[.045,1.16],[.15,1.31],[0,1.69]
+      ].map(([r,y]) => new T.Vector2(r,y));
+      const staff = new T.Mesh(new T.LatheGeometry(profile, 10), new T.MeshStandardMaterial({
+        color: 0xeac375, emissive: 0x62390c, roughness: 0.29, metalness: 0.67
+      }));
       this.root.add(staff);
     }
     this.root.add(this.cloth);
   }
 
   wave(t: number) {
-    const g = this.cloth.geometry;
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const s = g.attributes.uv.getX(i);
-      const v = g.attributes.uv.getY(i) - 0.5;
-      const cut = Math.max(s - 0.71, 0) * (1 - Math.abs(v) * 2);
-      const ripple = 0.117 * Math.sin(14 * s - t * 9.23 + v) + 0.062 * Math.cos(28 * s - t * 12.73 + 2 * v);
-      p.setXYZ(i, this.length * s * (0.15 + ripple), this.width * (v + 0.18 * s * Math.cos(s * 6 - t * 4.9)),
-        -(s - 0.71 * cut) * this.length);
-    }
-    p.needsUpdate = true;
-    g.computeVertexNormals();
+    ripple(this.cloth.geometry, t, this.length, this.width);
   }
 }
 
@@ -126,9 +171,9 @@ const tip = new T.Euler(-0.07, -0.38, -0.158, 'YXZ');
 
 export class Signals {
   readonly root = new T.Group();
-  private readonly flag = new Colours(6.1, 2.03, weave(true), true);
+  private readonly flag = new Colours(6.47, 2.16, weave(true), true);
   private readonly red = weave(false);
-  private readonly pennants = Array.from({ length: 4 }, () => new Colours(4.9, 1.13, this.red));
+  private readonly pennants = Array.from({ length: 4 }, () => new Colours(5.43, 1.55, this.red));
   private previous?: Match;
   private last = -2;
   private toss = -2;
@@ -185,8 +230,13 @@ export class Signals {
     for (const [i, u] of match.rivals.entries()) {
       const r = this.pennants[i];
       r.root.visible = u.visible;
-      r.root.position.copy(translate(u, u.yaw, -1.25, 0, 2.37));
-      r.root.rotation.set(-u.pitch, Math.PI - u.yaw, u.roll, 'YXZ');
+      if (!u.visible) continue;
+      const { beast } = flock.mount(u.index)!;
+      const spine = beast.bones[beast.core];
+      spine.localToWorld(r.root.position.set(0.21, 2.17, -1.28));
+      spine.getWorldQuaternion(r.root.quaternion);
+      r.root.quaternion.multiply(this.orientation.setFromEuler(tip));
+      r.root.scale.setScalar(1 + 0.55 * ease((distance(match.f, u) - 42) / 178));
       r.wave(t + i);
     }
   }
