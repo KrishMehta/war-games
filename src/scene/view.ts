@@ -7,6 +7,7 @@ import { translate } from '../sim/land';
 import { Air } from './air';
 import { Lightning } from './bolt';
 import { Creatures } from './creatures';
+import { landing } from './field';
 import { Forts } from './forts';
 import { outpost, headquarters } from '../sim/posts';
 import { inspect, type Inspection, plaza } from './inspect';
@@ -263,7 +264,13 @@ export class View {
     }
     const nearWall = (stand || Math.hypot(f.x, f.z + 28) < 365) && !this.land.frontier;
     stage.course.root.visible = this.rig.visible = nearWall;
-    if (nearWall) this.rigging.update(clock, camera, f);
+    if (nearWall) {
+      this.rigging.update(clock, camera, f);
+      const { stone, grass } = stage.course.field;
+      stone.update(flock.hero, flock.companion);
+      grass.clock.value = clock;
+      grass.mesh.visible = camera.position.distanceToSquared(landing) < 119 ** 2;
+    }
     stage.update(worldDt, clock, camera, stand ? plaza : f, 1.3 + 0.45 * Math.sin(clock * 0.65));
     stage.world.shade(f, stage.sun, !title && !display && !close && !border?.waiting && !start);
     this.air.draw(clock, camera, this.quality, start ? t - downstroke : run.landing?.dust ?? -1, this.land.frontier);

@@ -3,6 +3,8 @@ import * as T from 'three';
 import { A, Batch, random, V, type Kit, type XYZ } from './kit';
 import { ease, LIP, mix, SUMMIT, TAU } from '../sim/course';
 import { vegetation } from './cliff';
+import { landingStone } from './landing-stone';
+import { summitGrass } from './summit-grass';
 import type { CourseArt } from './works';
 
 export const landing = { x: SUMMIT.x + 2.85, y: SUMMIT.y, z: -LIP - 22.5 };
@@ -136,7 +138,8 @@ export function presentationField(art: CourseArt) {
     y = SUMMIT.y,
     z = -LIP;
   art.root.add(group);
-  group.add(fieldMesh(kit), bluff(kit));
+  const lawn = fieldMesh(kit), grass = summitGrass(lawn.geometry, landing);
+  group.add(lawn, bluff(kit), grass.mesh);
   // A paved approach emerging over the wooden lip of the wall.
   b.box('granite', [x - 0.44, y - 2.27, z - 5.12], [11.22, 4.37, 10.16], 0.113, 0xaa9c8c, [0, 0, 0], [4.58, 1.83]);
   b.box('schist', [x - 0.27, y - 0.31, z - 1.57], [11.01, 0.53, 3.13], 0.055, 0x94867c, [0, 0, 0], [3.6, 1.23]);
@@ -211,13 +214,15 @@ export function presentationField(art: CourseArt) {
   rite(b, 8.76, 0.688, 0.023);
   rite(b, 7.53, 0.274, 0.012);
   const p = landing;
+  const flags = new Batch(), stone = landingStone(kit, p);
   const flagstone = random(438);
   for (let j = -8; j <= 8; j++) for (let i = -7; i <= 7; i++) {
     const u = (i + (j % 2) * 0.5) * 1.08, v = j * 0.86;
     if (Math.hypot(u, v) >= 7.03) continue;
-    b.box('stone', [p.x + u, y - 0.077 + flagstone() * 0.006, p.z + v], [1.066, 0.17, 0.845], 0.012,
+    flags.box('stone', [p.x + u, y - 0.077 + flagstone() * 0.006, p.z + v], [1.066, 0.17, 0.845], 0.012,
       flagstone() > 0.4 ? 0xb2a28b : 0x9e9283, [0, 0, 0], [0.95, 0.79, flagstone(), flagstone()]);
   }
+  for (const mesh of flags.bake(kit, group)) mesh.material = stone.material;
   for (let i = 0; i < 22; i++) {
     const a = (TAU * i) / 22;
     const u = Math.sin(a),
@@ -254,7 +259,18 @@ export function presentationField(art: CourseArt) {
       b.rod('iron', [xx, y + t + 0.263, zz], [xx, y + t + 0.49, zz], 0.238, 12, 0x988271, 1.6);
       b.rod('brass', [xx, y + t + 0.448, zz], [xx, y + t + 0.521, zz], 0.392, 12);
       b.rod('dark', [xx, y + t + 0.502, zz], [xx, y + t + 0.548, zz], 0.331, 12);
-      art.braziers.push(V(xx, y + t + 0.527, zz));
+      const base = y + t + .527;
+      b.rod('iron', [xx, base - .14, zz], [xx, base + .05, zz], .262, 10, 0x978977, 1.61);
+      b.hoop('brass', [xx, base + .27, zz], .445, .022, [A, 0, 0], 16, 5, 0xb88251);
+      for (let k = 0; k < 8; k++) {
+        const a = TAU * k / 8;
+        const sx = Math.sin(a), sz = Math.cos(a);
+        b.rod('iron', [xx + .36 * sx, base, zz + .36 * sz],
+          [xx + .48 * sx, base + .37, zz + .48 * sz], .036, 5, 0x948d82, .41);
+        b.rod('ember', [xx + .09 * sx, base + .029, zz + .09 * sz],
+          [xx + .32 * sx, base + .096, zz + .32 * sz], .059, 5, 0xffaa62);
+      }
+      art.braziers.push(V(xx, base, zz));
     }
   }
   b.bake(kit, group, true, true);
@@ -281,5 +297,5 @@ export function presentationField(art: CourseArt) {
       );
   }
   b.bake(kit, group, false, true);
-  return group;
+  return { stone, grass };
 }

@@ -506,6 +506,7 @@ function drum(kit: Kit, parent: T.Group) {
 export class CourseArt {
   root = new T.Group();
   heights: Heights;
+  readonly field: ReturnType<typeof presentationField>;
   log: T.Group;
   wheel: T.Group;
   wheelPlane = new T.Plane(V(0, 0, -1), 100);
@@ -524,7 +525,7 @@ export class CourseArt {
     this.wheel = drum(kit, this.root);
     this.heights = new Heights(kit, this.root);
     this.surfaces();
-    presentationField(this);
+    this.field = presentationField(this);
     this.wheel.traverse(m => {
       if (m instanceof T.Mesh && !m.userData.rim) {
         m.material = m.material.clone();
