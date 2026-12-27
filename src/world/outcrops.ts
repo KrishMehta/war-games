@@ -1,14 +1,46 @@
 import { BufferGeometry, Float32BufferAttribute, Uint8BufferAttribute, Vector3 } from 'three';
 
 interface Slope {
+  samples: Int16Array;
+  axis: Float32Array;
+  step: number;
   surface(x: number, z: number, anchor: Vector3, up: Vector3, light: Vector3): void;
+}
+
+// Embed each apron of stones in its parent mesh so even a long stretch
+// of beach adds no draw calls or independently floating rocks.
+export function boulder(
+  points: number[],
+  indices: number[],
+  exposure: number[],
+  x: number,
+  y: number,
+  z: number,
+  size: number,
+  random: () => number
+) {
+  const start = points.length / 3;
+  const turn = random() * Math.PI;
+  for (let d = 0; d < 5; d++) {
+    const a = turn + (2 * Math.PI * d) / 5;
+    const dx = size * Math.cos(a),
+      dz = size * Math.sin(a);
+    const h = 0.51 + 0.41 * random();
+    points.push(x + dx, y - 3.9, z + dz, x + dx * h, y + random() * 0.27 * size, z + dz * h);
+    exposure.push(24, 64, 0, 116, 158 + 75 * random(), 0);
+    const b = start + d * 2,
+      next = start + ((d + 1) % 5) * 2;
+    indices.push(b, b + 1, next, next, b + 1, next + 1, b + 1, start + 10, next + 1);
+  }
+  points.push(x, y + 0.52 * size, z);
+  exposure.push(137, 229, 0);
 }
 
 /** Jointed stone, talus and broken bed edges along the walls of the ravine.
  * Each anchor is sampled on the active mesh, including its overhangs. Each
  * group of fragments follows the same local fracture angle.
  */
-export function outcrops(ground: Slope, quality: number) {
+export function outcrops(ground: Slope, quality: number, waterline: number) {
   let seed = 1087;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const parts = Array.from({ length: 4 }, () => ({
@@ -147,15 +179,38 @@ export function outcrops(ground: Slope, quality: number) {
       }
     }
   }
+  // On the active mesh the waterline has no erosion offset. Place scree
+  // in little groups where the ground actually intersects the river.
+  const { axis, samples, step } = ground;
+  for (let z = 0; z < axis.length; z += step) {
+    if (Math.abs(axis[z]) > 860) continue;
+    for (let x = 0; x < axis.length; x += step) {
+      if (Math.abs(axis[x]) > 440) continue;
+      const y = samples[z * axis.length + x] / 32;
+      if (y < waterline - 0.48 || y > waterline + 1.32 || random() < 0.46) continue;
+      const part = parts[(axis[x] >= 0 ? 1 : 0) + (axis[z] >= 0 ? 2 : 0)];
+      const scale = 0.64 + 1.28 * random();
+      const count = quality > 0 ? 3 : 1;
+      for (let n = 0; n < count; n++) {
+        const u = axis[x] + (random() - 0.5) * 2.8,
+          v = axis[z] + (random() - 0.5) * 2.8;
+        const r = scale * (0.36 + 0.71 * random());
+        boulder(part.positions, part.indices, part.colors, u, y + 0.12 * r, v, r, random);
+      }
+    }
+  }
   return parts.map(part => {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(part.positions, 3));
     geometry.setAttribute('exposure', new Uint8BufferAttribute(part.colors, 3, true));
-    geometry.setAttribute('uv', new Float32BufferAttribute(new Float32Array((part.positions.length * 2) / 3), 2));
+    geometry.setAttribute(
+      'uv',
+      new Float32BufferAttribute(new Float32Array((part.positions.length * 2) / 3), 2)
+    );
     geometry.setIndex(part.indices);
     geometry.computeVertexNormals();
     const normals = geometry.getAttribute('normal');
-    for (let i = 0; i < normals.count; i++) {
+    for (let i = 0; i < part.slopes.length / 3; i++) {
       const k = 3 * i;
       normal.fromBufferAttribute(normals, i);
       normal.x += part.slopes[k];

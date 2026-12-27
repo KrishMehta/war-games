@@ -16,6 +16,10 @@ import {
 
 import { artBuffer } from '../art';
 import { asset, atmosphere, finish, sampler } from './atmosphere';
+import { lake, lakeRadius } from '../sim/posts';
+import { canopyMap, spruceBoughs } from './canopy';
+import { waterFragment, waterVertex } from './water';
+import { directions } from './light';
 import { outcrops } from './outcrops';
 import { passingShade, valleyLight } from './shade';
 
@@ -127,8 +131,8 @@ class Ground {
     const nx = e * c - f * b,
       ny = f * a - d * c,
       nz = d * b - e * a;
-    if (ny <= 0 || ny * ny < 0.98 * (nx * nx + nz * nz)) return false;
-    return this.at(u, v, 4) > 0.61;
+    if (ny <= 0 || ny * ny < 0.52 * (nx * nx + nz * nz)) return false;
+    return this.at(u, v, 4) > 0.48;
   }
 
   normal(x: number, z: number, out: Vector3) {
@@ -251,14 +255,24 @@ function conifers(pack: Uint16Array, ground: Ground, q: number) {
       v = pack[i + 1] / 65535;
     const x = position(u),
       z = position(v);
-    const height = pack[i + 2] / 32;
+    const height = (pack[i + 2] / 32) * (0.84 + (0.42 * ((pack[i] ^ pack[i + 1]) & 255)) / 255);
     const y = ground.at(u, v);
     if (y < creek + 1 || !ground.canRoot(u, v)) continue;
-    if (q === 0 && (height < 9 || x * x + z * z > 540 ** 2)) continue;
+    if (q === 0 && (height < 9 || x * x + z * z > 690 ** 2)) continue;
     if (q === 1 && x * x + z * z > 780 ** 2) continue;
     const cell = Math.floor(u * 4) + Math.floor(v * 4) * 4;
     const { origins, meta, bounds } = batches[cell];
     point.set(x + ground.at(u, v, 0), y - 0.79, z + ground.at(u, v, 1));
+    // This basin lies beneath the summit rock on the training map.
+    // During deployment that rock is replaced by a higher water table.
+    if (
+      point.y < lake.y &&
+      point.y + height > lake.y &&
+      Math.abs(x - lake.x) < 163 &&
+      Math.abs(z - lake.z) < 127 &&
+      lakeRadius(point.x, point.z) < 1.05
+    )
+      continue;
     bounds.expandByPoint(point);
     origins.push(point.x, point.y, point.z);
     meta.push(height, pack[i + 3] & 255, (pack[i + 3] >> 8) / 255);
@@ -277,7 +291,7 @@ function conifers(pack: Uint16Array, ground: Ground, q: number) {
     geometry.setAttribute('root', new InstancedBufferAttribute(new Float32Array(origins), 3));
     geometry.setAttribute('tree', new InstancedBufferAttribute(new Float32Array(meta), 3));
     geometry.instanceCount = origins.length / 3;
-    geometry.boundingBox = bounds.expandByScalar(25);
+    geometry.boundingBox = bounds.expandByScalar(29);
     geometry.boundingSphere = bounds.getBoundingSphere(new Sphere());
     return geometry;
   });
@@ -307,7 +321,9 @@ export async function valley(
   strata.anisotropy = 4;
   const texture = { value: strata };
   const sunlight = valleyLight();
-  const uniforms = { weatherTime, flow: { value: flow }, ...sunlight.uniforms };
+  const stands = conifers(forest, ground, quality);
+  const canopy = { value: canopyMap(ground.axis, ground.samples, stands, quality) };
+  const uniforms = { weatherTime, canopy, flow: { value: flow }, ...sunlight.uniforms };
   const land = new ShaderMaterial({
     uniforms: { ...uniforms, strata: texture, cliff: { value: cliff } },
     vertexShader: /* glsl */ `
@@ -329,42 +345,63 @@ export async function valley(
       uniform sampler2D strata;
       uniform sampler2D cliff;
       uniform sampler2D flow;
+      uniform sampler2D canopy;
       ${passingShade}
       void main() {
         vec3 flatNormal = normalize(cross(dFdx(vWorld),dFdy(vWorld)));
-        vec3 face = normalize(mix(vNormal,flatNormal,vUv==vec2(0.) ? .25 : .08));
-        float steep = 1. - smoothstep(.38,.85,min(face.y,vClimate.z));
-        vec3 terrain = texture2D(strata,vUv,steep * 2.4).rgb;
-        vec2 scale = vec2(vWorld.x + .59 * vWorld.z, vWorld.y - .38 * vWorld.z);
-        vec3 variation = texture2D(flow, scale * vec2(.0056,.009)).rgb;
-        vec3 detail = texture2D(flow, scale * .024).rgb;
-        float mineral = .66 + .27 * variation.b + .32 * detail.g + .09 * variation.r;
-        vec3 color = terrain * terrain * .95 * mineral;
-        // Reproject photogrammetric rock onto the cliff's vertical planes,
-        // avoiding the texture stretch of a top-down terrain map.
-        vec3 fold=texture2D(flow,vWorld.xz*.00153+vec2(.33,-.13)+vWorld.y*.00091).rgb;
-        vec3 warp = .0094 * vWorld + .113 * (variation-.5) + .018 * (detail-.5) + .21*(fold-.5);
-        warp.y += .143*warp.x - .19*warp.z;
-        vec3 stoneA = texture2D(cliff,mat2(.978,.208,-.208,.978)*warp.xy).rgb;
-        vec3 stoneB = texture2D(cliff,mat2(.92,-.39,.39,.92)*warp.zy + vec2(.172,.47)).rgb;
-        vec3 stoneC = texture2D(cliff,warp.xz - .39).rgb;
-        vec3 weight = pow(abs(face),vec3(3.));
-        weight /= dot(weight,vec3(1.));
-        vec3 stone = weight.z * stoneA + weight.x * stoneB + weight.y * stoneC;
-        vec2 fleck = mat2(.50,.864,-.864,.50) * scale;
-        vec3 small = texture2D(cliff,fleck*vec2(.027,.021)+variation.rg*.037).rgb;
-        float base = clamp(1. + 3.33*(stone.r-.5) + 2.37*(small.r-.5),.10,1.98);
-        float ledge = 1. + .73*(stone.b-.5) + .83*(stone.g-.5);
-        vec3 normalMap = normalize(face + vec3((stone.g-.5)*1.37,(stone.b-.5)*1.3,(small.b-.5)*1.37));
-        float shadow = .027 + .973 * vClimate.x;
+        vec3 face = normalize(mix(vNormal,flatNormal,vUv.x<=0. ? .34 : .17));
+        float steep = 1. - smoothstep(.42,.87,min(face.y,vClimate.z));
+        vec3 terrain = texture2D(strata,vUv,steep * 2.).rgb;
+        vec2 scale = vec2(vWorld.x + .59*vWorld.z, vWorld.y - .38*vWorld.z);
+        vec3 variation = texture2D(flow,scale*vec2(.0041,.0063)).rgb;
+        vec3 detail = texture2D(flow,scale*.024).rgb;
+        vec3 color = terrain * terrain * (.58+.53*variation.b+.44*detail.g);
+
+        // Give the whole slope a coherent bed angle. Low-frequency
+        // folding preserves the scanned fractures through the bend.
+        vec3 fold = textureLod(flow,vWorld.xz*.00181 + vWorld.y*.00083,4.3).rgb;
+        vec3 warp = vWorld*.0127 + .17*(fold-.5) + .027*(variation-.5);
+        warp.y += .21*warp.x - .16*warp.z;
+        vec3 west = texture2D(cliff,warp.zy + vec2(.172,.47)).rgb;
+        vec3 north = texture2D(cliff,warp.xy).rgb;
+        vec3 cap = texture2D(cliff,warp.xz-.39).rgb;
+        vec3 blend = face*face;
+        blend *= blend;
+        blend /= dot(blend,vec3(1.));
+        vec3 stone = blend.x*west + blend.y*cap + blend.z*north;
+        // G and B hold the tangent slopes of each projection. Convert
+        // those components to world space before combining the normals.
+        vec3 grad = vec3(0.,west.b-.5,west.g-.5)*blend.x
+                  + vec3(cap.g-.5,0.,cap.b-.5)*blend.y
+                  + vec3(north.g-.5,north.b-.5,0.)*blend.z;
+        vec2 smallUV = vec2(vWorld.x-.72*vWorld.z,vWorld.y+.41*vWorld.x+.22*vWorld.z);
+        vec3 fine = texture2D(cliff,smallUV*vec2(.054,.049)+.028*variation.rg).rgb;
+        grad += .41*vec3(fine.g-.5,fine.b-.5,.5-fine.g);
+        vec3 normalMap = normalize(face+2.26*(grad-face*dot(grad,face)));
+        float recess = smoothstep(.22,.62,stone.r+.25*(fine.r-.5));
+        float relief = clamp(.99+3.55*(stone.r-.5)+1.96*(fine.r-.5),.16,1.97);
+        relief *= .58+.53*recess;
+
+        vec2 forest = texture2D(canopy,.5+vWorld.xz/2048.).ba;
+        forest *= (1.-step(vUv.x,0.))*smoothstep(.27,.63,face.y);
+        float shadow = (.018 + .982*vClimate.x)*(1.-.83*forest.y);
         float direct = max(0.,dot(normalMap,sun)) * shadow;
-        vec3 rockLight = vec3(.197,.274,.381) * vClimate.y * (.69 + .33 * normalMap.y);
-        rockLight += vec3(1.11,.672,.368) * direct;
-        float seams = smoothstep(.21,.82,variation.r+.21*(detail.g-.5)-.15*(stone.r-.5));
-        vec3 vein = mix(vec3(.099,.103,.106),vec3(.212,.192,.164),seams);
-        float moss=smoothstep(.51,.75,face.y*.58+.62*fold.r+.41*(variation.r-.5));
-        vec3 crag = mix(vein,vec3(.069,.091,.048),moss*.86) * base * ledge * rockLight;
-        color = mix(color,crag,steep) * valleyShade(vWorld, vClimate.x);
+        vec3 sky = vec3(.21,.31,.435)*vClimate.y*(.58+.49*normalMap.y);
+        vec3 light = sky + vec3(1.16,.733,.39)*direct;
+        float mineral = smoothstep(.22,.77,.58*variation.r+.42*fold.b+.16*(detail.g-.5));
+        vec3 vein = mix(vec3(.094,.107,.121),vec3(.254,.216,.172),mineral);
+        float lichen = smoothstep(.52,.79,mix(face.y,normalMap.y,.51)*.49+.63*fold.r+.24*(variation.r-.5));
+        vec3 crag = mix(vein,vec3(.066,.094,.047),lichen*.92)*light*relief;
+        // The climbing wall adds the original summit gneiss at this line.
+        color = mix(color,crag,steep);
+        color *= 1.-.66*forest.x;
+        color *= 1.-.53*forest.y*vClimate.x*(1.-steep);
+        float waterline = vUv.x<0. ? -141. : -274.;
+        float gravel = 1.-smoothstep(1.,8.,vWorld.y-waterline+4.*(variation.r-.5));
+        float wet = 1.-smoothstep(.07,1.74,vWorld.y-waterline+.48*(detail.r-.5));
+        color = mix(color,vein*light*relief*1.32,gravel*.82);
+        color *= 1.-.44*wet;
+        color *= valleyShade(vWorld, vClimate.x);
         gl_FragColor = vec4(aerialPerspective(color,vWorld), 1.);
         ${finish}
       }
@@ -376,7 +413,7 @@ export async function valley(
     tile.name = 'Wooded highlands ' + i;
     return tile;
   });
-  const ridges = outcrops(ground, quality).map((geometry, i) => {
+  const ridges = outcrops(ground, quality, creek).map((geometry, i) => {
     const mesh = new Mesh(geometry, land);
     mesh.name = 'Fractured rock ' + i;
     mesh.renderOrder = 129;
@@ -384,114 +421,83 @@ export async function valley(
   });
   const river = new Mesh(
     ground.channel(),
-    new ShaderMaterial({
-      uniforms,
-      vertexShader: /* glsl */ `
-      attribute vec3 current;
-      varying vec3 vWorld, vCurrent;
-      varying float vDepth;
-      void main() {
-        vWorld=position;
-        vCurrent=current;
-        vDepth=uv.x;
-        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
-      }
-    `,
-      fragmentShader: /* glsl */ `
-      ${atmosphere}
-      varying vec3 vWorld, vCurrent;
-      varying float vDepth;
-      uniform sampler2D flow;
-      ${passingShade}
-      void main() {
-        vec3 v = normalize(cameraPosition-vWorld);
-        vec2 p = vWorld.xz * .017;
-        vec2 velocity = vCurrent.xy;
-        // Two overlapping advection intervals keep the ripples aligned
-        // through every bend without accumulating distortion over time.
-        vec2 phase=fract(vec2(.0,.5)+weatherTime*.169);
-        vec2 a=p-velocity*phase.x*.23;
-        vec2 b=p-velocity*phase.y*.23;
-        float blend=abs(phase.x*2.-1.);
-        vec3 eddy = mix(texture2D(flow,a).rgb,texture2D(flow,b).rgb,blend);
-        vec3 ripple = mix(texture2D(flow,a*3.24-.07*eddy.rg).rgb,
-                          texture2D(flow,b*3.24-.07*eddy.rg).rgb,blend);
-        vec3 normal = normalize(vec3((eddy.r + ripple.g - 1.) * .34, 1., (ripple.r + eddy.b - 1.) * .23));
-        vec3 ray = reflect(-v, normal);
-        float specular = pow(max(dot(ray,sun),0.),80.);
-        float deep = smoothstep(.32,7.4,vDepth);
-        float exposure = .63+.37*vCurrent.z;
-        vec3 bed = mix(vec3(.028,.119,.11),vec3(.014,.064,.077),deep);
-        bed *= (.29 + .86*eddy.r + .47*ripple.g);
-        float fresnel = .15+.66*pow(max(0.,1.-abs(dot(normal, v))),3.);
-        float surf = (1.-smoothstep(.0,1.8,vDepth)) * smoothstep(.54,.89,ripple.r+.31*eddy.g);
-        float swell = smoothstep(.79,.99,.7*eddy.r+.28*ripple.g+.24*ripple.r);
-        vec3 color = mix(bed*exposure, airLight(ray) * (.67 + .72 * ripple.b), fresnel);
-        color += beam * (1.8*specular)*exposure;
-        color += vec3(.094,.157,.173)*(surf+.31*swell);
-        color *= valleyShade(vWorld, exposure);
-        gl_FragColor = vec4(aerialPerspective(color, vWorld),1.);
-        ${finish}
-      }
-    `
-    })
+    new ShaderMaterial({ uniforms, vertexShader: waterVertex, fragmentShader: waterFragment })
   );
   river.name = 'Glacial river and tributaries';
   river.renderOrder = 135;
+  const branches = spruceBoughs();
   const foliage = new ShaderMaterial({
-    uniforms: { ...uniforms, firs: { value: firs } },
+    uniforms: { ...uniforms, branches: { value: branches }, firs: { value: firs } },
     vertexShader: /* glsl */ `
+      ${directions}
       attribute vec3 root;
       attribute vec3 tree;
       varying vec2 vUv;
-      varying vec3 vLight;
       varying vec3 vWorld;
+      varying vec4 vPlant, vLight;
       uniform float weatherTime;
       void main() {
         vec3 view = normalize(cameraPosition-root);
-        vec3 lateral = normalize(vec3(view.z,.0,-view.x));
+        vec3 lateral = vec3(view.z,0.,-view.x)/max(.0001,length(view.xz));
+        float seed = fract(root.x*.727+root.z*.38);
+        float width = tree.x * (.368+.19*seed);
         float crown = position.z;
-        float width = tree.x * .457;
+        float h = position.y;
         vec3 local = lateral * (position.x * width);
-        local.y = position.y * tree.x * .966;
-        float v = (192. + position.y * 320.) / 512.;
+        local.y = h * tree.x;
+        float v = (192. + (19. + 273.*h)) / 512.;
         if (crown>.5) {
-          local += vec3(-lateral.z,0.,lateral.x) * ((.5-position.y)*width);
-          local.y = tree.x * .57;
-          if (view.y < .29) local=vec3(0.);
-          v = (32. + position.y*128.) / 512.;
+          // Open a foreshortened cap over the lowest whorl as the camera
+          // climbs above it. A low pass sees only the upright silhouette.
+          local += vec3(-lateral.z,0.,lateral.x) * ((.5-h)*width);
+          local *= smoothstep(.29,.83,view.y)*.87;
+          local.y = tree.x * .34;
+          v = (32. + h*128.) / 512.;
         }
-        float lean = sin(.96*weatherTime+root.x*.26+root.z*.13) * .055;
-        vWorld = root + local + vec3(lean*position.y,0.,0.);
-        vUv = vec2((tree.y+position.x+.5)/8.,v);
-        float rim = .5 + .5 * dot(lateral,vec3(.76,.233,-.54)) * position.x * 2.;
-        vLight = vec3(tree.y,tree.z * (rim+.37),mix(position.y,.79,crown));
+        float gust = sin(.96*weatherTime+root.x*.26+root.z*.13) * .089;
+        float lean = (.5 - seed)*tree.x*.064 + gust;
+        vWorld = root + local + vec3(lean,0.,lean*.23)*local.y/tree.x;
+        vUv = vec2((tree.y+position.x*.89+.5)/8.,v);
+        vPlant = vec4(position.x*2.,h,crown,seed);
+        vLight = vec4(tree.y,tree.z,dot(view,sun),dot(lateral,sun));
         gl_Position = projectionMatrix*viewMatrix*vec4(vWorld,1.);
       }
     `,
     fragmentShader: /* glsl */ `
       ${atmosphere}
       varying vec2 vUv;
-      varying vec3 vLight;
       varying vec3 vWorld;
+      varying vec4 vPlant, vLight;
       uniform sampler2D firs;
+      uniform sampler2D branches;
       uniform sampler2D flow;
       ${passingShade}
       void main() {
-        vec4 needles = texture2D(firs,vUv);
-        if (needles.a < .37) discard;
-        vec3 base = mix(vec3(.033,.071,.056),vec3(.111,.128,.061),vLight.x/7.);
-        if (vLight.x>6.5) base = vec3(.192,.113,.038);
-        float tint = .27 + .94*vLight.z;
-        vec3 energy = vec3(.31,.43,.56) + vec3(1.3,.73,.25) * vLight.y * tint;
-        vec3 color = base * energy * tint * needles.r * 1.72;
-        color *= valleyShade(vWorld, clamp(vLight.y, 0., 1.));
+        vec4 needles = texture2D(firs,vUv,-.57);
+        float x = vPlant.x, h = vPlant.y, crown = vPlant.z, seed = vPlant.w;
+        vec4 bough = texture2D(branches, vec2((vLight.x+.5+.5*x)/8.,h),-.36);
+        float alpha = mix(bough.a,needles.a,crown);
+        if (alpha<.32) discard;
+        vec3 sampleTip = bough.rgb/max(.18,bough.a);
+        vec3 base = mix(vec3(.037,.065,.048),vec3(.094,.111,.064),vLight.x/7.);
+        if (vLight.x>6.5) base = vec3(.192,.108,.039);
+        float lift = mix(h,.68-.26*length(vec2(x,2.*h-1.)),crown);
+        float value = (.18+lift*1.29) * (.78+.38*seed);
+        vec2 outward = mix(sampleTip.gb*2.-1.,vec2(x,.5-h),crown);
+        float direct = max(0.,.19+vLight.w*outward.x+vLight.z*outward.y);
+        float transmission = smoothstep(.42,.95,-vLight.z)*(.23+.86*abs(outward.x));
+        vec3 sky = vec3(.35,.454,.54)*(.59+.54*lift);
+        vec3 key = vec3(1.47,.83,.38)*vLight.y*(direct+transmission);
+        float tip = mix(.01+1.78*sampleTip.r,1.,crown);
+        vec3 color = base * (sky+key) * value * tip * (.55+needles.r);
+        if (h<.11 && crown<.5 && abs(x)<.056) color = vec3(.018,.013,.009);
+        color *= valleyShade(vWorld,vLight.y);
         gl_FragColor = vec4(aerialPerspective(color,vWorld),1.);
         ${finish}
       }
     `
   });
-  const pines = conifers(forest, ground, quality).map((geometry, i) => {
+  const pines = stands.map((geometry, i) => {
     const mesh = new Mesh(geometry, foliage);
     mesh.name = 'Fir, spruce and larch ' + i;
     mesh.renderOrder = 140;
@@ -527,11 +533,14 @@ export async function valley(
         });
       }
       if (rebuildRidges)
-        outcrops(ground, q).forEach((geometry, i) => {
+        outcrops(ground, q, creek).forEach((geometry, i) => {
           ridges[i].geometry.dispose();
           ridges[i].geometry = geometry;
         });
-      conifers(forest, ground, q).forEach((geometry, i) => {
+      const rebuilt = conifers(forest, ground, q);
+      canopy.value.dispose();
+      canopy.value = canopyMap(ground.axis, ground.samples, rebuilt, q);
+      rebuilt.forEach((geometry, i) => {
         pines[i].geometry.dispose();
         pines[i].geometry = geometry;
       });
@@ -539,7 +548,9 @@ export async function valley(
     dispose() {
       disposed = true;
       texture.value.dispose();
+      branches.dispose();
       firs.dispose();
+      canopy.value.dispose();
     }
   };
 }

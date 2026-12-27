@@ -1,9 +1,9 @@
 import * as T from 'three';
 
-import { ease, mix, PI, TAU, type Point } from '../sim/course';
+import { mix, PI, TAU, type Point } from '../sim/course';
 import { type Ground } from '../sim/land';
-import { belfries, forts, headquarters, lake, shore, wards } from '../sim/posts';
-import { atmosphere, finish } from '../world/atmosphere';
+import { belfries, forts, headquarters, wards } from '../sim/posts';
+import { alpineLake } from '../world/lake';
 import type { Air } from './air';
 import { facade, Lodge } from './keep-masonry';
 import { rockMaterial } from './keep-rock';
@@ -124,21 +124,21 @@ function garrison(occupied: boolean) {
   return l.finish().geometry;
 }
 
-function shoreMesh(p: Point, ground: Ground, pond: boolean) {
+function fortSlope(p: Point, ground: Ground) {
   const geo = new T.BufferGeometry();
   const points: number[] = [], faces: number[] = [], light: number[] = [];
   const rand = random(781), n = 148;
-  const rings = pond ? 17 : 24;
+  const rings = 24;
   for (let j = 0; j <= rings; j++) for (let i = 0; i < n; i++) {
     const a = i * TAU / n, r = j / rings;
     const s = Math.sin(a), c = Math.cos(a);
     const w = 1 / Math.max(Math.abs(s)/39.4, Math.abs(c)/31.52);
     const crack = (Math.sin(a*21+r) + Math.sin(a*47-r*2) + rand()) * Math.min(r*8,1);
-    const width = pond ? shore(a) * (0.986 + r * .432) : w + r * 8;
-    const x = s * (width * (pond ? 126 : 1) + crack * 1.2);
-    const z = c * (width * (pond ? 98 : 1) + crack * 1.2);
+    const width = w + r * 8;
+    const x = s * (width + crack * 1.2);
+    const z = c * (width + crack * 1.2);
     const depth = Math.min(-12, ground.base(p.x+x, p.z+z) - p.y - 33);
-    const y = (pond ? mix(8,depth,ease((r - 0.25) / 0.75)) - (1-ease(r*4))*9 : mix(-0.1,depth,r))
+    const y = mix(-0.1,depth,r)
       + (rand()-0.5)*2.4*Math.min(1,r*6);
     points.push(x, y, z);
     light.push(0.49 + 0.2 * rand() + 0.37 * (1-r));
@@ -152,42 +152,6 @@ function shoreMesh(p: Point, ground: Ground, pond: boolean) {
   geo.setIndex(faces);
   geo.computeVertexNormals();
   return geo;
-}
-
-function reservoir(stage: Stage) {
-  const geometry = new T.CircleGeometry(1,148).rotateX(-PI/2);
-  const position = geometry.attributes.position;
-  for (let i=1; i<position.count; i++) {
-    const x=position.getX(i), z=position.getZ(i);
-    const r=shore(Math.atan2(x,z));
-    position.setXYZ(i, x*r*126, 0, z*r*98);
-  }
-  geometry.computeBoundingSphere();
-  const material = new T.ShaderMaterial({
-    uniforms: { weatherTime: {value:0}, night: stage.world.night, flow: { value: stage.world.flow } },
-    vertexShader: /* glsl */ `
-      varying vec3 vWorld;
-      void main(){
-        vWorld=(modelMatrix*vec4(position,1.)).xyz;
-        gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
-      }`,
-    fragmentShader: /* glsl */ `
-      ${atmosphere}
-      uniform sampler2D flow;
-      varying vec3 vWorld;
-      void main(){
-        vec2 p = vWorld.xz*.009;
-        vec3 v = normalize(cameraPosition-vWorld);
-        vec3 q = texture2D(flow,p+weatherTime*.0019).rgb;
-        vec3 fine = texture2D(flow,p*vec2(5.,15.)+weatherTime*.01).rgb;
-        float sheen = .5+.4*sin(vWorld.z*2.+fine.g*4.+q.g*19. +weatherTime);
-        vec3 col=mix(vec3(.022,.062,.084),vec3(.14,.28,.41),sheen*pow(1.-v.y,1.3)+.14*q.r);
-        col+=vec3(.32,.5,.77)*pow(max(.0, dot(v,normalize(vec3(-.27,.36,.87))))+.08*fine.r, 94.);
-        gl_FragColor=vec4(aerialPerspective(col,vWorld),1.);
-        ${finish}
-      }`
-  });
-  return new T.Mesh(geometry,material);
 }
 
 function veil(stage: Stage) {
@@ -236,7 +200,6 @@ function veil(stage: Stage) {
 
 export class Forts {
   readonly root = new T.Group();
-  private water;
   private curtain;
   private stone;
 
@@ -248,14 +211,10 @@ export class Forts {
     bed.uniforms.night = stage.world.night;
     bed.side = T.DoubleSide;
     this.curtain = veil(stage);
-    this.water = reservoir(stage);
-    this.water.position.copy(lake);
-    const beach = new T.Mesh(shoreMesh(lake,land,true),bed);
-    beach.position.copy(lake);
-    this.root.add(beach, this.water, this.curtain);
+    this.root.add(alpineLake(stage.scene, land), this.curtain);
     for (const p of forts) {
       const g = new T.Mesh(garrison(p === headquarters),this.stone);
-      const slope = new T.Mesh(shoreMesh(p,land,false),bed);
+      const slope = new T.Mesh(fortSlope(p,land),bed);
       g.position.copy(p);
       slope.position.copy(p);
       this.root.add(slope,g);
@@ -267,7 +226,6 @@ export class Forts {
     this.curtain.visible = night && camera.position.z > wards - 250;
     this.curtain.material.uniforms.t.value = t;
     this.stone.uniforms.weatherTime.value = t;
-    this.water.material.uniforms.weatherTime.value = t;
     const p = headquarters;
     if (camera.position.distanceTo(p)>610) return;
     for (const [i,[x,z,h]] of belfries.entries()) {

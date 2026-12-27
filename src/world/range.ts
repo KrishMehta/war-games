@@ -68,15 +68,27 @@ export async function alpineRange(weatherTime: { value: number }, quality: numbe
         uniform sampler2D radiance;
         uniform sampler2D stone;
         void main() {
-          vec3 texel = texture2D(radiance, vUv).rgb;
-          vec3 world = texel * texel * 1.65;
-          // A vertical detail pass keeps the strata at their proper scale
-          // even where the mountain wall occupies only a few DEM samples.
-          vec2 p=vec2(vUv.x*10.+vWorld.y*.0007,vWorld.y*.0052+dot(vWorld.xz,vec2(.0035,-.0012)));
-          vec3 surface=texture2D(stone,p).rgb;
-          float snow=smoothstep(.28,.71,texel.b);
-          float clefts=(surface.r-.5)*2.32+(surface.b-.5)*.57;
-          world*=1.+(1.-.78*snow)*clamp(clefts,-.58,.57);
+          // A radial DEM compresses almost the whole face of a vertical
+          // cliff into a few texels. Unroll its strata along the ridge and
+          // project broken rock across the slope at two physical scales.
+          float bed = vWorld.y*.0064 + dot(vWorld.xz,vec2(.0023,-.0014));
+          vec2 p = vec2(vUv.x*13. + bed*.17,bed);
+          vec3 fracture = texture2D(stone,p).rgb;
+          vec2 across = vec2(vWorld.x-.72*vWorld.z,vWorld.y+.48*vWorld.x+.32*vWorld.z);
+          vec3 grain = texture2D(stone,across*.0184+.035*(fracture.gb-.5)).rgb;
+          vec3 texel = texture2D(radiance,vUv+.0021*(fracture.gb-.5)).rgb;
+          vec3 world = texel * texel * 1.62;
+          float snow = smoothstep(.22,.63,texel.b);
+          float seam = 2.87*(fracture.r-.5)+1.84*(grain.r-.5);
+          float lip = .79*(fracture.b-.5)+.55*(grain.g-.5);
+          float cleft = clamp(seam+lip,-.79,.72);
+          world *= 1.+(1.-.64*snow)*cleft;
+          // Frost settles on upward-facing lips and is swept away from
+          // the exposed walls. Keep sunlight from the supplied sky bake.
+          float ice = smoothstep(284.,625.,vWorld.y) * (1.-snow);
+          float drift = smoothstep(.61,.86,grain.r + .57*(fracture.r-.5)+.63*(fracture.b-.5));
+          world += vec3(.124,.178,.232)*ice*drift;
+          world *= mix(vec3(1.),vec3(.875,.973,1.086),snow*(1.-smoothstep(.24,.75,texel.r)));
           gl_FragColor = vec4(aerialPerspective(world, vWorld), 1.);
           ${finish}
         }
