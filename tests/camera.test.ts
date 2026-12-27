@@ -4,7 +4,8 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 
 import { Chase } from '../src/scene/chase';
-import { flight } from '../src/sim/flight';
+import { flight, idle } from '../src/sim/flight';
+import { Sortie, summit } from '../src/sim/play';
 import type { Ground } from '../src/sim/land';
 
 const clear = { top: () => -280 } as unknown as Ground;
@@ -58,4 +59,25 @@ test('the camera avoids a tower then returns gradually behind the rider', () => 
   assert.ok(lens.camera.position.z > short && lens.camera.position.z < short + 2);
   for (let i = 0; i < 96; i++) lens.chase(dt, f, clear, false);
   assert.ok(Math.abs(lens.camera.position.z - full) < .05);
+});
+
+test('reduced motion follows the entire launch without crossing the saddle or snapping at the turn', () => {
+  for (const aspect of [1, 1.6, 844 / 390]) {
+    const lens = new Chase(), run = new Sortie('lesson', clear);
+    lens.resize(aspect * 900, 900);
+    const { camera } = lens;
+    while (run.time - summit < 5.59) run.tick(idle);
+    lens.mount(run.f, run.time - summit, 1.12, true);
+    const previous = camera.quaternion.clone();
+    while (run.launching) {
+      run.tick(idle);
+      const { f } = run;
+      lens.flyby(f, run.time - summit, true);
+      const away = camera.position.clone().sub(f);
+      const behind = away.z * Math.cos(f.yaw) - away.x * Math.sin(f.yaw);
+      assert.ok(behind > 21 && away.y > 7, 'Camera clearance at ' + run.time);
+      assert.ok(camera.quaternion.angleTo(previous) < 0.011, 'Rotation at ' + run.time);
+      previous.copy(camera.quaternion);
+    }
+  }
 });

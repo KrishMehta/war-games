@@ -167,12 +167,15 @@ export class Chase {
       f.z + range * Math.cos(yaw) * Math.cos(pitch));
     target.set(f.x + 4.8 * Math.sin(yaw), f.y + mix(1.18, 5.1, end), f.z - 4.8 * Math.cos(yaw));
     if (reduced) {
-      eye.set(f.x + 18, f.y + 11, f.z - 12);
-      target.copy(f);
+      // Follow the mounting lens around the turn. A fixed world-space
+      // offset would wind up in front of the dragon as the heading changes.
+      const side = Math.sin(f.yaw), forward = -Math.cos(f.yaw);
+      eye.set(f.x - side * 21.3, f.y + 9.62, f.z - forward * 21.3);
+      target.set(f.x + side * 4.8, f.y + 1.18, f.z + forward * 4.8);
     }
     // Hand back the controls with exactly the same lens as the first
     // interactive frame, including the wider boom on square displays.
-    const settle = ease((time - 9.28) / 1.36);
+    const settle = reduced ? ease((time - 5.6) / 5.04) : ease((time - 9.28) / 1.36);
     const speed = ease((f.speed - 20) / 33);
     const fov = mix(53, reduced ? 55 : 52.4 + 8.1 * speed, settle);
     if (settle > 0) {
