@@ -54,9 +54,13 @@ kbd { display: inline-block; border: 1px solid #ebd8add1; color: #ffe6a9; border
   #advice { padding-inline: .5em; }
 }
 
+/* Direct rendering skips the depth-aware colour pass on smaller GPUs. */
+#vista.held-light { filter: saturate(.47); }
+#vista.held-light:has(~ #hud[data-phase="aim"]) { filter: saturate(.8); }
+#vista.held-light ~ #weather { background: radial-gradient(ellipse, #285ea518, #14275163); }
 #hud[data-phase="still"] {
-  background: radial-gradient(ellipse,transparent 34%,#202d4f29 63%,#0e1e35c4 100%);
-  box-shadow: inset 0 0 2.3vw #f4c87463;
+  background: radial-gradient(ellipse,transparent 29%,#2137602e 61%,#071127cc 100%);
+  box-shadow: inset 0 0 4vw #f4c87447;
 }
 #sight { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) translateX(var(--drift)); width: 4em; aspect-ratio: 1; }
 #sight div { width: 100%; height: 100%; background: conic-gradient(#f6faff var(--charge),#34477375 0); border-radius: 50%; mask-image: radial-gradient(circle,transparent 61%,#000 63%,#000 66%,transparent 69%); }

@@ -7,7 +7,9 @@ import { Air } from '../src/scene/air';
 import { Lightning } from '../src/scene/bolt';
 import { Fall } from '../src/scene/keep-fall';
 import { masonry } from '../src/scene/keep-masonry';
+import { Stillness } from '../src/scene/stillness';
 import { Streams } from '../src/scene/streams';
+import { lastCharge } from '../src/sim/battle';
 import { idle } from '../src/sim/flight';
 import { Ground } from '../src/sim/land';
 import { Sortie } from '../src/sim/play';
@@ -88,6 +90,32 @@ test('the full brood and mount share one breath draw and release the reflected l
   jets.begin(19);
   air.draw(19, camera, 2, -1, true);
   assert.ok(!mesh.visible && !mesh.geometry.instanceCount && !fire.intensity);
+});
+
+test('time stops surround the subject in both scenes, then clear without moving a suspended drop', () => {
+  const light = new Stillness(new T.Scene());
+  const terrain = new Ground(new Int16Array(321 ** 2));
+  const mission = new Sortie('rescue', terrain);
+  const r = mission.match!.rescue!;
+  const b = new Sortie('resson', terrain).battle!;
+  assert.equal(light.update(r, undefined, 900, false), -1);
+  r.phase = 'still';
+  r.age = 0.24;
+  const start = light.update(r, undefined, 900, false);
+  assert.ok(start > 0 && start < 1 && light.air.visible);
+  assert.equal(light.air.position.distanceTo(r.target), 0);
+  const held = light.air.geometry.attributes.position.array.slice();
+  assert.equal(light.update(r, undefined, 900, true), 1);
+  r.phase = 'catch';
+  assert.equal(light.update(r, undefined, 900, false), -1);
+  assert.ok(!light.air.visible);
+  b.frozen = lastCharge - 1;
+  assert.equal(light.update(undefined, b, 390, false), 1);
+  assert.equal(light.air.position.distanceTo(b.target), 0);
+  assert.deepEqual(light.air.geometry.attributes.position.array, held);
+  b.frozen = 0;
+  assert.equal(light.update(undefined, b, 390, false), -1);
+  assert.ok(!light.air.visible);
 });
 
 test('impact dust follows the falling masonry even if the viewer skips frames', () => {

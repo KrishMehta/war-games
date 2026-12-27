@@ -31,24 +31,8 @@ function restore(m?: Mount) {
 
 export class Incident {
   private active?: Rescue;
-  private motes: T.Points;
-
-  constructor(scene: T.Scene) {
-    const geometry = new T.BufferGeometry();
-    const seeds = [];
-    for (let i = 0; i < 320; i++) {
-      const r = 3 + 29 * Math.abs(Math.cos(13.6 * i));
-      const p = Math.sin(2.73 * i) * r;
-      seeds.push(Math.cos(i * 0.711) * r, p, Math.sin(i * 0.711) * r);
-    }
-    geometry.setAttribute('position', new T.Float32BufferAttribute(seeds, 3));
-    this.motes = new T.Points(geometry, new T.PointsMaterial({ color: 0xffdf88, transparent: true,
-      opacity: 0.67, size: 0.073, depthWrite: false, blending: T.AdditiveBlending }));
-    scene.add(this.motes);
-  }
 
   update(r: Rescue | undefined, dt: number, lens: Chase, flock: Flock, reduced: boolean) {
-    this.motes.visible = !!r?.stopped;
     if (this.active !== r) {
       if (this.active) {
         restore(flock.mount(10));
@@ -113,7 +97,6 @@ export class Incident {
       const fall = r.fall;
       release(liam, frozen ? 0 : dt, { state: 'fall', wind: 1, vertical: -17 },
         a.copy(r.target), r.liam.yaw + fall * 0.61, 1.62 + fall * 1.17, -0.43 + fall * 0.75);
-      this.motes.position.copy(r.target);
       if (!r.diving) {
         centre.copy(r.target).lerp(r.f, 0.074);
         eye.copy(translate(r.target, r.f.yaw, 12, -7.4, -6.6));

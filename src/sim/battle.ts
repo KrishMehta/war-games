@@ -12,7 +12,7 @@ export const locations = ['Clock tower', 'Foundry', 'Mill', 'Mine head'];
 const owners = [0, 0, 1, 1, 2, 2, 3];
 const here = (p: Point) => ({ x: p.x, y: p.y, z: p.z });
 const targets = sites.map(p => ({ ...p, y: p.y + 2.3 }));
-const lastCharge = 7;
+export const lastCharge = 7;
 
 function brood(i: number, owner: number, angle: number) {
   const p = orbit(town, 163 + i * 8, angle, 94 + 17 * Math.cos(i * 2.36));

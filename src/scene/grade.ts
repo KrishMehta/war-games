@@ -49,6 +49,7 @@ uniform vec3 sunScreen;
 uniform float aspect;
 uniform float strength;
 uniform float portrait;
+uniform float still;
 float zAt(vec2 uv) {
   float d=texture2D(surface,uv).x;
   return lens.x*lens.y/(lens.y-d*(lens.y-lens.x));
@@ -143,6 +144,20 @@ void main(){
  value*=mix(mix(hot,cold,low)*fill,vec3(1.,.984,.965),sitter);
  value+=vec3(.0018,.0026,.0035)*low;
  value*=1.+.07*smoothstep(.078,.8,lum);
+ if(still>=0.){
+   // A single wave drains warm daylight out of the valley. Leave the
+   // companion, suspended gold and fire on the target luminous.
+   float distanceToCentre=length((vUv-.5)*vec2(min(aspect,1.77),1.));
+   float front=1.8*still-.38;
+   float held=smoothstep(-.19,.26,front-distanceToCentre);
+   float gold=smoothstep(.12,.48,(value.r-value.b)/(.08+value.r));
+   float spark=gold*smoothstep(.04,.19,value.r)*(1.-smoothstep(38.,91.,z));
+   vec3 silver=vec3(.54,.83,1.16)*dot(value,vec3(.23,.66,.11));
+   float drain=.81*held*(1.-.95*spark);
+   value=mix(value,silver,drain);
+   float ring=1.-smoothstep(.0,.084,abs(front-distanceToCentre));
+   value+=vec3(.157,.105,.029)*ring*ring*(.25+min(.74,lum));
+ }
  gl_FragColor=vec4(max(vec3(0.),value),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -190,7 +205,8 @@ export class Grade {
     sunScreen: { value: V() },
     aspect: { value: 1 },
     strength: { value: 1 },
-    portrait: { value: 0 }
+    portrait: { value: 0 },
+    still: { value: -1 }
   });
   private readonly enabled: boolean;
   private allocated = false;
@@ -207,9 +223,11 @@ export class Grade {
     this.reduce.toneMapped = false;
   }
 
-  render(scene: T.Scene, camera: T.PerspectiveCamera, q: number, portrait = 0, night = 0) {
+  render(scene: T.Scene, camera: T.PerspectiveCamera, q: number, portrait = 0, night = 0, held = -1) {
     const renderer = this.renderer;
-    if (!this.enabled || q < 2) {
+    const direct = !this.enabled || q < 2;
+    renderer.domElement.classList.toggle('held-light', direct && held >= 0);
+    if (direct) {
       this.world.sheetOpacity.value = 1;
       if (this.allocated) {
         this.fog?.dispose();
@@ -261,6 +279,7 @@ export class Grade {
     }
     const g = this.grade.uniforms;
     g.night.value = night;
+    g.still.value = held;
     g.portrait.value = portrait;
     g.aspect.value = camera.aspect;
     g.pixel.value.set(1 / w, 1 / h);
