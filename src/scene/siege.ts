@@ -9,6 +9,7 @@ import { type Chase } from './chase';
 import { type Creatures } from './creatures';
 import { type Streams } from './streams';
 import { type Flock } from './flock';
+import { random } from './kit';
 
 const mouth = new T.Vector3();
 
@@ -36,52 +37,72 @@ export function closeUp(b: Battle, lens: Chase, reduced: boolean) {
   return true;
 }
 
-function plume(jets: Streams, air: Air, origin: Point, target: Point, age: number, t: number, blue: boolean) {
+const heading = new T.Vector3(), side = new T.Vector3(), across = new T.Vector3(), radial = new T.Vector3();
+const rng = random(71480);
+const cinders = Array.from({ length: 112 }, () => [rng(), rng(), rng(), rng()]);
+
+function plume(jets: Streams, air: Air, origin: Point, target: Point, age: number, blue: boolean, reduced: boolean) {
   jets.put(origin, target, age, blue);
-  const k = ease(age / 0.34), tail = ease((age - 0.56) / 0.44);
-  const n = blue ? 23 : 38;
-  for (let i = 0; i <= n; i++) {
-    const u = i / n;
-    const f = mix(tail, k, u);
-    const breadth = Math.sin(f * 3.1);
-    const a = i * 7.52 + t * 15;
-    const size = (blue ? 4.3 : 5.48) * (0.26 + f * 0.6 + breadth * 0.51);
-    const x = mix(origin.x, target.x, f) + Math.cos(a) * breadth;
-    const y = mix(origin.y, target.y, f) + breadth * (1.82 + Math.sin(a));
-    const z = mix(origin.z, target.z, f) + 0.8 * Math.sin(a * 2.3) * breadth;
-    const alpha = clamp((k - tail) * 2);
+  heading.subVectors(target, origin);
+  const length = heading.length();
+  if (length < 0.1) return;
+  heading.divideScalar(length);
+  side.set(heading.z, 0, -heading.x);
+  if (side.lengthSq() < 0.001) side.set(1, 0, 0);
+  else side.normalize();
+  across.crossVectors(heading, side);
+  if (!blue) air.lightBreath(origin, heading, age, reduced);
+
+  const nose = ease(age / 0.34), tail = ease((age - 0.56) / 0.44);
+  const heat = ease((nose - tail) * 3);
+  const opening = Math.min(length * 0.16, 15.6) * (blue ? 0.71 : 1);
+  const n = blue ? 14 : 27;
+  for (let j = 0; j < n; j++) {
+    const [a, b, c, d] = cinders[j];
+    const f = mix(tail, nose, (j + a) / n);
+    const w = Math.sin(f * Math.PI);
+    const width = 0.61 + opening * f;
+    const angle = 6.28 * b + age * 2.19;
+    radial.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(across, Math.sin(angle));
+    const r = (0.29 + c * 0.51) * width;
+    const x = mix(origin.x, target.x, f) + radial.x * r;
+    const y = mix(origin.y, target.y, f) + radial.y * r + length * w * 0.023 + f * (1.6 + age * 4.3);
+    const z = mix(origin.z, target.z, f) + radial.z * r;
+    const size = width * (1.18 + d * 0.81);
+    const alpha = heat * (0.57 + w * 0.43);
     if (blue) {
-      air.motes.put(x, y, z, size * 1.71, size * 1.8, alpha * 0.15, i, 0.36, 1.46, 5);
-      air.plume.put(x, y, z, size * 1.1, size * 1.28, alpha, i, 0.24, 0.57, 0.96);
+      air.plume.put(x, y, z, size, size, alpha * 0.56, d, 0.078, 0.169, 0.277);
+      air.motes.put(x, y, z, size * 1.43, size * 1.43, alpha * 0.039, a, 0.12, 0.84, 3.81);
     } else {
-      air.motes.put(x, y, z, size * 1.86, size * 1.86, 0.09 * alpha, i, 2.42, 0.59, 0.039);
-      air.plume.put(x, y + size * 0.36, z, size * 1.7, size * 1.57, 0.72 * alpha, i, 0.26, 0.11, 0.042);
+      air.plume.put(x, y, z, size, size, alpha * 0.68, d, 0.13, 0.072, 0.046);
+      air.motes.put(x, y, z, size * 1.47, size * 1.47, alpha * 0.054, a, 2.74, 0.483, 0.039);
     }
+  }
+
+  // Individual spits of fire break away from the turbulent shell. Give
+  // each one a launch time and a velocity instead of stretching the plume
+  // when the rider turns. Late embers cool and fall short of the tip.
+  const count = reduced ? 12 : blue ? 31 : cinders.length;
+  for (let i = 0; i < count; i++) {
+    const [a, b, c, d] = cinders[i];
+    const travel = (age - 0.57 * a) * (1.77 + 1.32 * b);
+    if (travel <= 0 || travel >= 1.07 || travel < tail - 0.06) continue;
+    const f = Math.min(travel, nose);
+    const angle = c * 6.28;
+    radial.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(across, Math.sin(angle));
+    const r = (0.33 + 0.87 * d) * opening * f;
+    const x = mix(origin.x, target.x, f) + radial.x * r;
+    const y = mix(origin.y, target.y, f) + radial.y * r + Math.sin(f * Math.PI) * length * 0.023 - f * f * 1.42;
+    const z = mix(origin.z, target.z, f) + radial.z * r;
+    const w = 0.052 + 0.184 * c;
+    const alpha = heat * ease(f * 4.31) * (1 - ease((travel - 0.54) * 1.93));
+    const stretch = (0.67 + 1.27 * b) * Math.min(1, length / 69);
+    air.motes.put(x, y, z, w, w, alpha, a, blue ? 0.91 : 6.32, blue ? 2.89 : 0.66 + 2.37 * a, blue ? 6 : 0.13,
+      heading.x * stretch + 0.33 * radial.x, heading.y * stretch + 0.33 * radial.y, heading.z * stretch + 0.33 * radial.z);
   }
 }
 
-// Charge travels from the rider's hands to a single point above the target.
-// The last fork can still be steered while the other combatants are frozen.
-function fork(b: Battle, camera: T.Camera, air: Air) {
-  const c = b.target;
-  const vertical = new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-  const right = new T.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-  const end = new T.Vector3().copy(c).addScaledVector(right, b.arc.x * 8.3).addScaledVector(vertical, b.arc.y * 8.3);
-  for (let i = 0; i <= 114; i++) {
-    const f = i / 114, j = Math.sin(i * 2.9) * 0.21 + Math.sin(i * 0.43) * 0.56;
-    const x = end.x + (1 - f) * (j + Math.sin(f * 10) * 1.38);
-    const y = end.y + (1 - f) * 13;
-    const z = end.z + (1 - f) * Math.sin(i * 0.51) * 0.34;
-    air.motes.put(x, y, z, 0.31, 0.36, 0.91, i, 0.97, 2.46, 4.61);
-    if (f > 0.36 && f < 0.79) {
-      const dx = (f - 0.36) * (6.3 + Math.sin(f * 32)) + 0.23 * j;
-      air.motes.put(x + dx, y + 2.9 * (f - 0.36), z, 0.25, 0.3, 0.71, i, 0.97, 2.46, 4.61);
-    }
-    air.motes.put(x, y, z, 1.74, 1.8, 0.09, i, 0.22, 0.78, 2.4);
-  }
-}
-
-export function siege(b: Battle, dt: number, camera: T.PerspectiveCamera, flock: Flock, creatures: Creatures, air: Air, jets: Streams) {
+export function siege(b: Battle, dt: number, camera: T.PerspectiveCamera, flock: Flock, creatures: Creatures, air: Air, jets: Streams, reduced = false) {
   const t = b.time;
   for (const u of b.riders) {
     if (u.index === 10 && b.bondBroken >= 0 && u.y < b.land.top(u.x, u.z) - 3.5) continue;
@@ -94,7 +115,7 @@ export function siege(b: Battle, dt: number, camera: T.PerspectiveCamera, flock:
     creatures.fly('wyvern', w.index, w, t, w.lure > t ? 1 : 0.67, ease(w.fall / 0.51), clamp(w.attack * 4));
     if (w.attack > 0) {
       creatures.mouth('wyvern', w.index, mouth);
-      plume(jets, air, mouth, w.blast, 1 - w.attack, t, true);
+      plume(jets, air, mouth, w.blast, 1 - w.attack, true, reduced);
     }
   }
   if (b.breath < 0.91) {
@@ -106,9 +127,8 @@ export function siege(b: Battle, dt: number, camera: T.PerspectiveCamera, flock:
       beast.bones[k].rotation.x -= 0.25 * Math.asin(direction.y) * bend;
     }
     beast.bones[beast.head].localToWorld(mouth.set(0, -0.46, 2.78));
-    plume(jets, air, mouth, b.fire, b.breath / 0.91, t, false);
+    plume(jets, air, mouth, b.fire, b.breath / 0.91, false, reduced);
   }
-  if (b.stopped) fork(b, camera, air);
   const a = b.ambush;
   if (!a?.from) return;
   const p = sites[a.target];

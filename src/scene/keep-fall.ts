@@ -10,16 +10,20 @@ import { random, V } from './kit';
 function breakAway(part: Section, rand: () => number) {
   const p = part.center;
   const angle = Math.atan2(p.x, p.z) + (rand() - 0.5) * 1.46;
-  const chip = part.stop - part.start <= 72 && part.bed < 0.57;
+  // The direct hit drives the lantern floor down and ejects the loose
+  // stones inside the core. Thin capstones are still heavy masonry.
+  const chip = part.loose;
+  const floor = p.y > -3.4 && Math.hypot(p.x, p.z) < 9.8;
   const force = chip ? 5 + rand() * 17 : 1.3 + rand() * 5.8;
   const speed = force * (p.y < -18 ? rand() - 0.43 : 1);
-  const vertical = chip ? rand() * 13 - 2 : rand() * 3.5 - 1.72;
+  const vertical = chip ? rand() * 13 - 2 : floor ? -1.31 - rand() * 1.8 : rand() * 3.5 - 1.72;
   return {
     ...part, position: p.clone(), spin: 0,
-    delay: chip ? rand() * 0.26 : 0.07 + rand() * 0.19 - p.y * 0.014,
+    delay: chip ? rand() * 0.26 : floor ? 0.03 + rand() * 0.17 : 0.07 + rand() * 0.19 - p.y * 0.014,
     velocity: V(Math.sin(angle) * speed, vertical, Math.cos(angle) * speed),
     axis: V(Math.cos(angle), rand() - 0.5, -Math.sin(angle)).normalize(),
     rotation: (rand() * 1.62 + 0.93) * (rand() < 0.27 ? -1 : 1) * (chip ? 4 : 1),
+    impact: null as { at: number; x: number; y: number; z: number } | null,
     resting: false
   };
 }
@@ -53,7 +57,7 @@ export class Fall {
     this.attr.needsUpdate = true;
   }
 
-  private move(part: ReturnType<typeof breakAway>) {
+  private move(part: ReturnType<typeof breakAway>, frame: number) {
     const p = part.position, v = part.velocity;
     v.y -= 10.25 * step;
     p.addScaledVector(v, step);
@@ -87,6 +91,9 @@ export class Fall {
     const floor = surface + part.bed;
     if (p.y < floor && v.y < 0) {
       p.y = floor;
+      if (!part.impact && part.bed > 0.56 && v.y < -5.7) {
+        part.impact = { at: (frame + 1) * step, x: p.x, y: surface, z: p.z };
+      }
       v.y = -v.y * 0.215;
       v.x *= 0.49;
       v.z *= 0.49;
@@ -103,7 +110,7 @@ export class Fall {
     for (const part of this.pieces) {
       if (part.resting || part.delay >= next * step) continue;
       for (let j = Math.max(this.frame, Math.ceil(part.delay / step)); j < next && !part.resting; j++) {
-        this.move(part);
+        this.move(part, j);
       }
       const m = this.turn.makeRotationAxis(part.axis, part.spin).elements;
       const c = part.center, p = part.position;
@@ -124,32 +131,68 @@ export class Fall {
     if (t > 10.2) return;
     const p = this.site;
     const rand = random(624);
-    if (t < 0.58) {
-      const pulse = brightness * (1 - t / 0.58) ** 2;
-      air.motes.put(p.x, p.y + 1.5, p.z, 78, 68, 0.93 * pulse, 34, 2.9, 4.9, 8);
+    if (t < 0.46) {
+      const pulse = brightness * (1 - t / 0.46) ** 2;
+      air.motes.put(p.x, p.y + 1.5, p.z, 51, 43, pulse * 0.54, 34, 2.17, 4.9, 8);
     }
-    // A bright spray on the initial break, then a separate wave of dust
-    // when the lantern and upper gallery strike the floor below.
-    for (let i = 0; i < 148; i++) {
-      const a = i * 2.4, s = rand(), d = rand(), b = rand();
-      const sin = Math.sin(a), cos = Math.cos(a);
-      if (t < 2) {
-        const size = 0.34 + d * 2.3;
-        const r = 2 + (13 + 17 * s) * t;
-        air.motes.put(p.x + sin * r, p.y - d * 7 + (12 * b - 3 - 5 * t) * t, p.z + cos * r,
-          size, size, Math.sqrt(brightness) * clamp(1.54 - t * (1 + d)), i, 5.7, 1.53 + 4 * b, 0.43 + 5 * b ** 4);
+
+    // Small splinters overtake the main blocks. The hot faces cool first
+    // and reveal the stone; smoke unwinds from a handful of larger pieces.
+    if (t < 3.4) {
+      for (let i = 0; i < 218; i++) {
+        const a = i * 2.4, s = rand(), d = rand(), b = rand();
+        const age = t - 0.33 * d;
+        if (age <= 0) continue;
+        const sin = Math.sin(a), cos = Math.cos(a);
+        const impulse = 9 + 27 * s;
+        const r = 2 + d * 8 + impulse * (1 - Math.exp(-age * 1.18));
+        const h = -d * 7 + (17 * b - 6 - 5.21 * age) * age;
+        const x = p.x + sin * r, y = p.y + h, z = p.z + cos * r;
+        const width = 0.073 + d * 0.49;
+        const heat = 1 - ease(age * (1.29 + b));
+        const tint = 0.16 + 0.35 * s;
+        air.chips.put(x, y, z, width, width * 1.31, 1 - ease((age - 1) / 2.07), b,
+          tint + heat, tint * 0.91 + 0.3 * heat, tint * 0.81 + 0.09 * heat);
+        if (heat > 0) {
+          const streak = 0.062 * impulse * (1 - age);
+          air.motes.put(x, y, z, 0.12 + width * 0.71, width, brightness * heat * 2.1, i,
+            4.5, 1.16 + 3.45 * b, 0.31 + 4.23 * b ** 4, sin * streak, 0.06 * (17 * b - 6 - 10.42 * age), cos * streak);
+        }
+        if (i % 5 === 0) {
+          const fall = Math.min(age, 1.32);
+          const size = 0.42 + fall * (1.81 + s * 2.23);
+          air.plume.put(x - sin * age, y + fall * 2.1, z - cos * age, size, size * 1.42,
+            0.61 * ease(age * 8) * (1 - ease(age / 2.45)), b, 0.17, 0.142, 0.119);
+        }
       }
-      const later = i % 3 !== 0;
-      const time = t - (later ? 1.53 + 1.17 * s : 0.025 + s * 0.8);
-      if (time <= 0) continue;
-      const life = time / (3.4 + d * 3.94);
-      const density = 0.28 * ease(time * 3) * (1 - ease(life));
-      const r = 3 + b * 8.3 + (7.2 + 9.7 * d) * (1 - Math.exp(-time * 0.64));
-      const h = later ? -25 + time * (1.1 + 3.2 * s) : -d * 12.3 + 2.6 * time - 2.5 * time ** 2;
-      const size = 4 + 14 * (1 - Math.exp(-time * 1.24)) + time * b * 4;
-      const hue = 0.62 + 0.4 * d;
-      air.plume.put(p.x + r * sin + time * 1.98, p.y + h, p.z + r * cos,
-        size * 1.37, size, density, i * 0.282, hue * 0.28, hue * 0.258, hue * 0.232);
+    }
+
+    // Powder vents at the opening seams. Each heavy section then raises
+    // a second plume where it actually strikes the floor or scree.
+    for (const piece of this.pieces) {
+      if (piece.bed <= 0.56) continue;
+      const seed = (piece.start * 0.5837) % 1;
+      const c = piece.center;
+      const age = t - piece.delay;
+      if (age > 0 && age < 2.94 && seed < 0.72) {
+        const size = 0.37 + 7.67 * (1 - Math.exp(-age * 1.49)) + age * seed;
+        const spread = 1 + 0.53 * (1 - Math.exp(-age * 2.33));
+        const weight = 0.52 * ease(age * 7.1) * (1 - ease(age / 2.94));
+        const tone = 0.17 + 0.18 * seed;
+        air.plume.put(p.x + c.x * spread + age, p.y + c.y + 1.7 * age - 2.33 * age * age, p.z + c.z * spread,
+          size * 1.23, size, weight, seed, tone, tone * 0.87, tone * 0.74);
+      }
+      if (!piece.impact) continue;
+      const hit = piece.impact, dt = t - hit.at;
+      const life = dt / (2.75 + seed * 2.36);
+      if (dt <= 0 || life >= 1) continue;
+      const force = 1 - Math.exp(-dt * 1.79);
+      const size = 2 + force * (5.51 + 6.47 * seed) + dt * 2.88;
+      const plume = 0.42 * ease(dt * 6.7) * (1 - ease(life));
+      const hue = 0.14 + 0.16 * seed;
+      const x = p.x + hit.x + dt * 2.61, z = p.z + hit.z - dt;
+      const y = p.y + hit.y + force * (1.36 + 2.78 * seed) + dt * 2.17;
+      air.plume.put(x, y, z, size * 1.32, size, plume, seed, hue, hue * 0.897, hue * 0.81);
     }
   }
 }

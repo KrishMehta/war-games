@@ -223,7 +223,7 @@ export class View {
     if (battle) {
       this.venin ??= new Venin(stage.scene);
       this.venin.update(clock, camera, this.air, battle.ages, battle.wyverns, battle.selected, reduced);
-      siege(battle, worldDt, camera, flock, this.creatures, this.air, this.jets);
+      siege(battle, worldDt, camera, flock, this.creatures, this.air, this.jets, reduced);
     }
     if (border) {
       for (const u of border.riders) flock.wingman(u.index, dt, u, clock, camera);
@@ -247,7 +247,8 @@ export class View {
     this.incident.update(rescue, worldDt, lens, flock, reduced);
     const age = rescue?.impact ?? -1;
     this.keeps?.update(clock, camera, age >= 0 ? 3 : -1, Math.max(0, age), this.air, reduced);
-    if (battle) this.lightning.update(battle.lightning, battle.impact, camera, reduced, false, battle.origin);
+    if (battle) this.lightning.update(battle.lightning, battle.impact, camera, reduced, false, battle.origin,
+      battle.stopped ? battle : undefined);
     else this.lightning.update(age, spire, camera, reduced, true, rescue?.origin);
     if (title) this.signals.parade(flock.mount(f.index === 8 ? 1 : 8), t);
     else this.signals.update(flock, run.match?.drill ? undefined : run.match);

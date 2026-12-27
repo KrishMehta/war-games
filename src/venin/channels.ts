@@ -9,31 +9,38 @@ import { clamp, ease, mix, TAU, type Point } from '../sim/course';
 const vertex = /* glsl */ `
   attribute vec3 direction;
   attribute vec4 light;
-  attribute vec2 taper;
+  attribute vec3 taper;
   varying vec4 colour;
-  varying float distanceAcross;
+  varying vec2 fibre;
   void main() {
     vec4 p=modelViewMatrix*vec4(position,1.);
     vec3 ray=mat3(modelViewMatrix)*direction;
     float depth=max(.01,-p.z);
     vec2 line=ray.xy+p.xy*(ray.z/depth);
     vec2 across=vec2(-line.y,line.x)/max(.000001,length(line));
-    float width=clamp(taper.y,.0032*depth,.024*depth);
+    float width=clamp(taper.y,.0041*depth,.031*depth);
     p.xy+=across*taper.x*width;
-    distanceAcross=taper.x;
+    fibre=vec2(taper.x,taper.z);
     colour=light;
-    colour.a*=smoothstep(1.3,5.,depth)*min(1.,taper.y/width+.244)*min(1.,1.41*width/taper.y);
+    colour.a*=smoothstep(1.3,5.,depth)*min(1.,taper.y/width+.196)*min(1.,1.41*width/taper.y);
     gl_Position=projectionMatrix*p;
   }
 `;
 const fragment = /* glsl */ `
   varying vec4 colour;
-  varying float distanceAcross;
+  varying vec2 fibre;
   void main() {
-    float d=abs(distanceAcross);
-    float core=1.-smoothstep(.016,.21,d);
-    float glow=exp(-4.68*d*d)*(1.-smoothstep(.64,1.,d));
-    gl_FragColor=vec4(colour.rgb,colour.a*(.27*glow+.79*core));
+    float f=fibre.y;
+    float curl=sin(f*1.28)+.43*sin(3.19*f+.7)+.167*cos(f*7.638);
+    float ripple=sin(2.73*f+curl);
+    float d=abs(fibre.x-curl*.147);
+    float feather=clamp(fwidth(fibre.x),.013,.72);
+    float core=(1.-smoothstep(.034,.129+.38*feather,d))/(1.+1.14*feather);
+    float haze=exp(-5.62*d*d)*(1.-smoothstep(.68,1.,abs(fibre.x)));
+    float thread=abs(fibre.x+.46*sin(f*.901)-.21*ripple);
+    float wisp=1.-smoothstep(.002,.073+feather*.24,thread);
+    float power=.97*core+.21*haze+.18*wisp*(.84+.51*ripple);
+    gl_FragColor=vec4(colour.rgb,colour.a*power);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -47,7 +54,7 @@ export class Channels {
   private readonly position = attribute(3);
   private readonly direction = attribute(3);
   private readonly light = attribute(4);
-  private readonly taper = attribute(2);
+  private readonly taper = attribute(3);
   private readonly triangles = new T.BufferAttribute(new Uint16Array(maxVertices * 3), 1).setUsage(T.DynamicDrawUsage);
   private readonly geometry = new T.BufferGeometry();
   private readonly mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
@@ -83,14 +90,14 @@ export class Channels {
     this.n = this.indices = this.start = 0;
     this.reduced = reduced;
   }
-  private knot(x: number, y: number, z: number, width: number, power: number, blue: number) {
+  private knot(x: number, y: number, z: number, width: number, power: number, blue: number, phase: number) {
     if (this.n + 2 > maxVertices) return;
     const i = this.n;
     this.n += 2;
     for (let j = i; j < i + 2; j++) {
       this.position.setXYZ(j, x, y, z);
-      this.taper.setXY(j, j === i ? -1 : 1, width);
-      this.light.setXYZW(j, mix(3.12, 0.19, blue), mix(0.053, 0.988, blue), mix(0.092, 3.783, blue), power);
+      this.taper.setXYZ(j, j === i ? -1 : 1, width, phase);
+      this.light.setXYZW(j, mix(3.69, 0.119, blue), mix(0.046, 1.206, blue), mix(0.065, 3.86, blue), power);
       if (i > this.start) {
         this.direction.setXYZ(j, x - this.last.x, y - this.last.y, z - this.last.z);
         this.direction.setXYZ(j - 2, x - this.previous.x, y - this.previous.y, z - this.previous.z);
@@ -122,7 +129,7 @@ export class Channels {
         const z = mix(p.z, hand.z, f) + r * Math.cos(a);
         const y = mix(p.y + 0.021, hand.y, f ** 1.61);
         const pulse = 0.31 + 0.53 * (0.5 + 0.5 * Math.cos(10.31 * f - time * 4.39 + phase)) ** 3;
-        this.knot(x, y, z, 0.083 + 0.088 * f, 0.46 * focus * pulse, 0);
+        this.knot(x, y, z, 0.16 + 0.12 * f, 0.54 * focus * pulse, 0, 7.24 * f + phase - time * 1.64);
       }
       if (i >= 2) continue;
       for (let j = 1; j <= 26; j++) {
@@ -132,13 +139,14 @@ export class Channels {
         const x =
           hand.x +
           s * 0.94 * f +
-          1.334 * w * Math.sin(a) +
+          0.74 * w * Math.sin(a) +
           0.51 * f * Math.sin(6.2 * f - time) +
-          w * 0.135 * Math.sin(f * 21 + time * 2.33);
+          w * 0.29 * Math.sin(f * 21 - time * 2.33);
         const z = hand.z + w * Math.cos(a) + f * 0.327 + w * 0.16 * Math.sin(f * 29 - time * 3.12);
         const y = hand.y + f * (6.03 + 0.65 * Math.sin(time * 1.22 + phase));
         const pulse = 0.24 + 0.76 * (0.5 + 0.5 * Math.cos(f * 8.19 - time * 4.21)) ** 3;
-        this.knot(x, y, z, 0.114 + 0.233 * w, focus * (1 - ease(f)) * 0.76 * pulse, 0);
+        this.knot(x, y, z, 0.166 + 0.37 * w, focus * (1 - ease(f)) * 0.71 * pulse, 0,
+          11.89 * f + phase - time * 2.61);
       }
     }
   }
@@ -146,37 +154,42 @@ export class Channels {
   sustain(p: Point, q: Point, id: number, t: number, selected: boolean, visibility: number) {
     const length = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
     if (length < 3 || visibility < 0.01) return;
-    const arch = clamp(length * 0.211, 4, 24);
+    const arch = clamp(length * 0.157, 3.74, 20);
     const time = this.reduced ? 0 : t;
     const turn = time * 0.756 + id * 3.577;
     const pulse = (time * 0.38 + id * 0.314) % 1;
-    const power = (selected ? 0.383 : 0.088) * visibility * (this.reduced ? 0.7 : 1);
+    const power = (selected ? 0.46 : 0.129) * visibility * (this.reduced ? 0.7 : 1);
     for (let strand = 0; strand < (selected && !this.reduced ? 2 : 1); strand++) {
       this.start = this.n;
-      for (let i = 0; i <= 48; i++) {
-        const u = i / 48,
+      // The stream writhes across the wind. Keep the hand and the heart
+      // pinned, with most of the lateral motion in the long middle reach.
+      const samples = strand ? 41 : 67;
+      for (let i = 0; i <= samples; i++) {
+        const u = i / samples,
           f = ease(u),
           wave = Math.sin(u * Math.PI);
-        const angle = turn + u * 6.17;
-        const curl = 16.02 * u + turn * 1.87;
-        const spread = wave * (strand ? 1.27 : 0.32) * clamp(length / 113);
-        const x = mix(p.x, q.x, f) + arch * 0.144 * wave * Math.cos(angle) + spread * Math.sin(curl);
-        const z = mix(p.z, q.z, f) + arch * 0.154 * wave * Math.sin(angle) + spread * Math.cos(curl);
-        const y =
-          mix(p.y, q.y, f) + wave * arch * (0.73 + 0.083 * Math.sin(angle * 1.81)) + spread * Math.sin(curl * 0.78);
+        const angle = turn + u * 7.06;
+        const curl = 17.02 * u - turn * 1.81;
+        const spread = wave * (strand ? 2.84 : 1.46) * clamp(length / 113);
+        const spasm = 0.34 * Math.sin(2.39 * curl) + 0.149 * Math.cos(5.61 * curl);
+        const x = mix(p.x, q.x, f) + arch * 0.196 * wave * Math.cos(angle) + spread * (Math.sin(curl) + spasm);
+        const z = mix(p.z, q.z, f) + arch * 0.224 * wave * Math.sin(angle) + spread * (Math.cos(curl) - spasm);
+        const y = mix(p.y, q.y, f) + wave * arch * (0.86 + 0.147 * Math.sin(angle * 1.81))
+          + spread * (Math.sin(curl * 0.78) + spasm);
         const front = 1 - ease(Math.abs(u - pulse) * 8.43);
         const edge = 0.31 + 0.69 * ease(Math.abs(u - 0.5) * 2.3);
         const wake = 0.5 + 0.5 * Math.sin(curl * 1.27 + time);
         const brightness =
-          power * (edge + front * (selected ? 1.16 : 1.043)) * (strand ? 0.43 * wake : 0.81 + wake * 0.29);
+          power * (edge + front * (selected ? 1.18 : 1.08)) * (strand ? 0.43 * wake : 0.54 + wake * 0.63);
         const taper = 0.31 + 0.69 * ease(u * 7);
         this.knot(
           x,
           y,
           z,
-          taper * ((selected ? 0.379 : 0.267) + front * 0.286) * (strand ? 0.51 : 1),
+          taper * ((selected ? 0.773 : 0.514) + front * 0.543 + wake * 0.194) * (strand ? 0.57 : 1),
           brightness,
-          ease((u - 0.49) * 2.23)
+          ease((u - 0.53) * 2.37),
+          31.73 * u - time * 3.91 + id * 1.81 + strand * 3.56
         );
       }
     }
@@ -191,7 +204,7 @@ export class Channels {
       this.start = this.n;
       for (let i = 0; i <= 56; i++) {
         const a = (TAU * i) / 56;
-        const rad = r * (1 - strand * 0.131 + 0.031 * Math.cos(6 * a + id) + 0.016 * Math.sin(9 * a + id + strand));
+        const rad = r * (1 - strand * 0.157 + 0.107 * Math.cos(6 * a + id) + 0.062 * Math.sin(13 * a + id + strand));
         const x = rad * Math.cos(a),
           y = rad * 0.756 * Math.sin(a);
         const z = rad * (0.163 * Math.sin(a * 3 + id) + 0.36 * Math.cos(a));
@@ -203,7 +216,8 @@ export class Channels {
           p.z + m[2] * x + m[6] * y + m[10] * z,
           (0.963 + 1.371 * f) * (strand ? 0.477 : 1),
           power * fragment * (strand ? 0.69 : 0.887),
-          0.864 + 0.131 * Math.cos(3 * a)
+          0.864 + 0.131 * Math.cos(3 * a),
+          6 * a - f * 1.42 + strand
         );
       }
     }

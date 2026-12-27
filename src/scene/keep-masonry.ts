@@ -112,7 +112,7 @@ export function facade(atlas: T.Texture, wear: T.Texture) {
 const radial = (a: number, r: number, y: number, side = 0): XYZ =>
   [r * Math.sin(a) + side * Math.cos(a), y, r * Math.cos(a) - side * Math.sin(a)];
 
-export type Section = { start: number; stop: number; center: T.Vector3; bed: number };
+export type Section = { start: number; stop: number; center: T.Vector3; bed: number; loose: boolean };
 
 export class Lodge {
   private positions: number[] = [];
@@ -125,7 +125,7 @@ export class Lodge {
 
   // Sections are contiguous vertex ranges in a single draw. A buttress or a
   // strip of tracery stays intact when its neighbours break away.
-  cut(bed = 0.3) {
+  cut(bed = 0.3, loose = false) {
     const end = this.positions.length;
     if (end === this.start) return;
     const center = V();
@@ -135,7 +135,7 @@ export class Lodge {
       center.z += this.positions[j + 2];
     }
     center.multiplyScalar(3 / (end - this.start));
-    this.parts.push({ start: this.start, stop: end, center, bed });
+    this.parts.push({ start: this.start, stop: end, center, bed, loose });
     this.start = end;
   }
 
@@ -179,7 +179,8 @@ export class Lodge {
   }
 
   drum(x: number, z: number, n: number, y: number, height: number, r: number, top: number, slot: number,
-    gain = 1, turn = 0) {
+    gain = 1, turn = 0, joint = 0) {
+    if (joint) this.cut(1.47);
     const side = (i: number, radius: number, h: number): XYZ => {
       const a = turn + TAU * i / n;
       return [x + Math.sin(a) * radius, h, z + Math.cos(a) * radius];
@@ -192,7 +193,15 @@ export class Lodge {
       this.inside = y < -8;
       if (top) this.face(hl, hr, [x, y + height, z], [x, y + height, z], slot, gain * 0.9);
       this.inside = true;
-      if (r) this.face(lr, ll, [x, y, z], [x, y, z], slot, gain * 0.45);
+      const low: XYZ = [x, y, z], high: XYZ = [x, y + height, z];
+      if (r) this.face(lr, ll, low, low, joint ? vault : slot, joint ? 0.87 : gain * 0.45);
+      // Capstones separate along their radial joints. Give the exposed
+      // breaks a rough underside and a solid return face on either side.
+      if (joint) {
+        this.face(ll, hl, high, low, ashlar, 0.69);
+        this.face(hr, lr, low, high, ashlar, 0.76);
+        this.cut(joint);
+      }
       this.inside = false;
     }
   }
@@ -262,7 +271,7 @@ function pennon(keep: Lodge, y: number) {
   keep.cut();
 }
 
-function turret(keep: Lodge, a: number, n: number, y: number, tall: boolean) {
+function turret(keep: Lodge, a: number, n: number, y: number, tall: boolean, spire: boolean) {
   const [x, , z] = radial(a, 10.25, 0);
   const base = y - 8.9;
   keep.drum(x, z, n, base - 3, 3.1, 0.74, 2.28, vault);
@@ -272,12 +281,12 @@ function turret(keep: Lodge, a: number, n: number, y: number, tall: boolean) {
   keep.cut(1.54);
   keep.drum(x, z, n, base + 4.69, 3.54, 2.25, 2.25, arrow, 1.08);
   keep.drum(x, z, n, y - 0.76, 0.74, 2.2, 2.73, pale);
-  keep.drum(x, z, n, y - 0.02, 0.32, 2.8, 2.8, shadow, 0.62);
+  keep.drum(x, z, n, y - 0.02, 0.32, 2.8, 2.8, shadow, 0.62, 0, spire ? 0.26 : 0);
   if (tall) {
     keep.cut(1.47);
-    keep.drum(x, z, n, y + 0.3, 2.1, 2.82, 1.48, slate);
+    keep.drum(x, z, n, y + 0.3, 2.1, 2.82, 1.48, slate, 1, 0, spire ? 0.81 : 0);
     keep.drum(x, z, n, y + 2.4, 5.2, 1.55, 0.08, slate);
-    keep.drum(x, z, n, y + 1.3, 0.17, 2.34, 2.27, gilt);
+    keep.drum(x, z, n, y + 1.3, 0.17, 2.34, 2.27, gilt, 1, 0, spire ? 0.2 : 0);
     keep.drum(x, z, 6, y + 7.25, 0.87, 0.23, 0.17, gilt);
     keep.drum(x, z, 6, y + 8.12, 1.6, 0.17, 0, gilt);
   } else {
@@ -350,8 +359,8 @@ function shrine(keep: Lodge, spire: boolean) {
         keep.cut(0.72);
       }
     }
-    keep.drum(0, 0, 12, -1.04, 1.37, 4.16, 4.4, gilt);
-    keep.drum(0, 0, 12, 0.33, 0.35, 4.5, 4.5, pale);
+    keep.drum(0, 0, 12, -1.04, 1.37, 4.16, 4.4, gilt, 1, 0, 0.66);
+    keep.drum(0, 0, 12, 0.33, 0.35, 4.5, 4.5, pale, 1, 0, 0.29);
     keep.cut();
     return;
   }
@@ -397,7 +406,7 @@ export function masonry(index: number, depth: number, spire: boolean) {
   gallery(keep, n, spire, index);
   for (let j = 0; j < count; j++) {
     const tall = spire || j % 2 === 0 || (count === 5 && j === 3);
-    turret(keep, TAU * j / count, 8, spire ? -8.74 : -6.92, tall);
+    turret(keep, TAU * j / count, 8, spire ? -8.74 : -6.92, tall, spire);
   }
   shrine(keep, spire);
   if (spire) {
@@ -408,7 +417,7 @@ export function masonry(index: number, depth: number, spire: boolean) {
       const size = 0.29 + 1.13 * rand() ** 2;
       keep.block(i * 2.4, 6.85 + rand(), -17 + rand() * 12, size, size * 0.78, size * 0.9,
         i % 2 ? pale : ashlar, 0.7 + rand() * 0.6);
-      keep.cut(size * 0.37);
+      keep.cut(size * 0.37, true);
     }
   }
   return keep.finish();

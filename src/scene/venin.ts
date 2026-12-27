@@ -8,7 +8,7 @@ import { fracture, scar } from '../venin/scorch';
 import type { Air } from './air';
 import { random } from './kit';
 
-type Bound = Point & { owner: number; fall: number };
+type Bound = Point & { owner: number; fall: number; yaw?: number; speed?: number };
 const facing = [-2.254, -0.731, 0.386, 1.069];
 const frac = (x: number) => x - Math.floor(x);
 const rand = random(14103);
@@ -83,7 +83,7 @@ export class Venin {
         if (wyvern.fall < 1.21) this.lost(wyvern, wyvern.fall, i, air, reduced);
       } else if ((ages[id] ?? -1) < 0) {
         const range = Math.min(eye.distanceTo(sites[id]), eye.distanceTo(wyvern));
-        const strength = 1 - ease((range - 164) / 232);
+        const strength = (1 - ease((range - 164) / 232)) * (0.61 + 0.39 * ease((range - 21) / 68));
         this.conduits.sustain(actor.hands[i % 2], wyvern, i, t, id === selected, strength);
       }
     }
@@ -95,9 +95,10 @@ export class Venin {
     const u = reduced ? 0 : t;
     const power = strength * (0.92 + 0.068 * Math.cos(u * 7.29 + x));
 
-    air.motes.put(x, y + 1.563, z, 4.216, 2.911, 0.145 * power, 0, 3.39, 0.009, 0.006);
+    air.motes.put(x, y + 1.563, z, 4.216, 2.911, 0.119 * power, 0, 3.39, 0.009, 0.006);
+    air.motes.put(x, y + 0.58, z, 7.46, 3.1, 0.084 * power, 0, 2.14, 0.009, 0.006);
     for (const h of hands) {
-      air.motes.put(h.x, h.y, h.z, 0.37, 0.37, power, 1, 7.84, 0.191, 0.024);
+      air.motes.put(h.x, h.y, h.z, 0.33, 0.33, power, 1, 7.84, 0.191, 0.024);
       air.motes.put(h.x, h.y, h.z, 1.19, 1.39, 0.343 * power, 1, 3.28, 0.048, 0.011);
     }
     for (let j = 0; j < 20; j++) {
@@ -118,8 +119,13 @@ export class Venin {
         c,
         4.6,
         0.079,
-        0.037
+        0.037,
+        -0.18 * Math.sin(az), 0.15 + 0.23 * d, 0.18 * Math.cos(az)
       );
+      if (!reduced) {
+        const w = 0.036 + 0.05 * c;
+        air.chips.put(tx, y + travel * 2.69, tz, w, 1.67 * w, (1 - travel) * 0.89, a, 0.081, 0.014, 0.011);
+      }
       if (j < 5)
         air.plume.put(
           tx,
@@ -158,9 +164,12 @@ export class Venin {
           0.017,
           0.027
         );
+      const drift = y - 3.17 * age * age;
+      const width = 0.053 + 0.28 * a;
+      air.chips.put(x + 1.36 * age, drift + 0.24, z, width, 1.32 * width, 1 - ease(f), a, 0.21 * (1 - f), 0.031, 0.018);
       air.motes.put(
         x,
-        y - 3.17 * age * age,
+        drift,
         z,
         0.171 + 0.141 * a,
         0.311 + 0.093 * c,
@@ -168,26 +177,37 @@ export class Venin {
         b,
         5.31,
         0.138,
-        0.021
+        0.021,
+        k * 0.41 * Math.cos(TAU * b), 0.34 * (1 - f), k * 0.41 * Math.sin(TAU * b)
       );
     }
   }
 
-  private lost(p: Point, age: number, id: number, air: Air, reduced: boolean) {
+  private lost(p: Bound, age: number, id: number, air: Air, reduced: boolean) {
     const k = reduced ? 0.37 : 1;
     const f = clamp(age / 1.21),
       strength = (1 - ease(f)) * k;
     air.motes.put(p.x, p.y, p.z, 16.43, 15.27, 0.43 * strength * (1 - ease(age * 3.1)), id, 0.247, 1.31, 4.18);
+    const heading = p.yaw ?? 0;
+    const drift = (p.speed ?? 26) * 0.52;
     for (let i = 0; i < 24; i++) {
       const [a, b, c, d] = flecks[i];
       const rad = (2.43 + 10.543 * a) * k * (1 - Math.exp(-4.383 * age)),
         az = TAU * b + id;
-      const x = p.x + rad * Math.cos(az),
-        z = p.z + rad * Math.sin(az);
-      const y = p.y + age * (7.34 * c - 2.18) + 3.12 * age * age;
-      const w = 0.191 + 0.243 * d;
-      air.motes.put(x, y, z, w, w * 1.23, strength, d, 0.331, 1.79, 4.375);
-      if (i < 5) air.plume.put(x, y, z, 6.71 + age * 9.72, 6.817 + age * 9.51, 0.82 * strength, c, 0.128, 0.187, 0.364);
+      // Once severed, blue fire and scales lag behind the diving body.
+      const lag = age * (0.13 + 0.72 * d) * k;
+      const x = p.x + rad * Math.cos(az) - Math.sin(heading) * drift * lag;
+      const z = p.z + rad * Math.sin(az) + Math.cos(heading) * drift * lag;
+      const y = p.y + age * (7.34 * c - 2.18) + 9.4 * lag * lag;
+      const w = 0.114 + 0.212 * d;
+      const stretch = (1 - f) * (1.16 + 0.97 * c);
+      air.motes.put(x, y, z, w, w, strength, d, 0.331, 1.79, 4.375,
+        stretch * Math.cos(az), 0.41 * stretch, stretch * Math.sin(az));
+      air.chips.put(x, y - 1.4 * lag, z, w * 0.72, w * 1.32, strength, b, 0.046, 0.19 * (1 - f), 0.41 * (1 - f));
+      if (i < 6) {
+        const size = 3.27 + age * (4.1 + 4 * a);
+        air.plume.put(x, y, z, size, size * 1.34, 0.72 * strength, c, 0.052, 0.104, 0.213);
+      }
     }
   }
 
