@@ -6,6 +6,7 @@ import { summit, downstroke, type Sortie } from '../sim/play';
 import { translate } from '../sim/land';
 import { Air } from './air';
 import { Lightning } from './bolt';
+import { cliffBirds } from './cliff-birds';
 import { Creatures } from './creatures';
 import { sling } from './crystal';
 import { landing } from './field';
@@ -53,6 +54,7 @@ export class View {
   readonly signals: Signals;
   private keeps?: Keeps;
   private egg = sling();
+  private birds = cliffBirds();
   private rigging: Rigging;
   private rig = new T.Group();
   readonly land;
@@ -88,7 +90,7 @@ export class View {
     this.air = new Air(stage.scene, stage.world.flow, stage.course.braziers);
     this.rigging = new Rigging(this.rig, stage.kit);
     stage.scene.add(this.rig);
-    stage.scene.add(this.egg);
+    stage.scene.add(this.egg, this.birds.mesh);
     window.addEventListener('resize', () => { this.resizePending = true; });
   }
 
@@ -170,6 +172,7 @@ export class View {
     const title = run.mode === 'title' && !display;
     const stand = display?.exhibit === 'portrait' || display?.exhibit === 'rider';
     const start = run.launching;
+    this.birds.update(t - downstroke, start && !reduced);
     const camera = lens.camera;
     const m = run.mount;
     const impact = ease(m / 0.12) * (1 - ease((m - 0.55) / 0.38));

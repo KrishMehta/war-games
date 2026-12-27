@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 
 import { Chase } from '../src/scene/chase';
+import { cliffBirds } from '../src/scene/cliff-birds';
 import { flight, idle } from '../src/sim/flight';
-import { Sortie, summit } from '../src/sim/play';
+import { downstroke, Sortie, summit } from '../src/sim/play';
 import type { Ground } from '../src/sim/land';
 
 const clear = { top: () => -280 } as unknown as Ground;
@@ -80,4 +81,29 @@ test('reduced motion follows the entire launch without crossing the saddle or sn
       previous.copy(camera.quaternion);
     }
   }
+});
+
+test('the startled birds stay clear of both dragons and the lens and leave before control returns', () => {
+  const { mesh, update } = cliffBirds();
+  const lens = new Chase(), run = new Sortie('lesson', clear);
+  const p = new Vector3(), m = new Matrix4();
+  let seen = false;
+  while (run.launching) {
+    run.tick(idle);
+    const t = run.time - summit;
+    update(t - downstroke, run.launching);
+    if (!mesh.visible) continue;
+    seen = true;
+    lens.flyby(run.f, t, false);
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      if (m.getMaxScaleOnAxis() < .08) continue;
+      p.setFromMatrixPosition(m);
+      assert.ok(p.distanceTo(run.f) > 14 && p.distanceTo(run.companion) > 4);
+      assert.ok(p.distanceTo(lens.camera.position) > 12);
+    }
+  }
+  assert.ok(seen && !mesh.visible);
+  update(.83, false);
+  assert.equal(mesh.visible, false);
 });
