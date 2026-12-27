@@ -1,5 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 
+import { crest } from './emblem';
 import type { Controls } from './controls';
 import type { Coach } from './tutorial/coach';
 import { Overlay } from './tutorial/overlay';
@@ -26,6 +27,14 @@ export function clock(seconds: number) {
 }
 
 const touchKey = (command: string, label: string) => `<button data-control="${command}">${label}</button>`;
+function cooldown(control: string, seconds: number) {
+  const button = touch.querySelector<HTMLButtonElement>('button[data-control="' + control + '"]');
+  if (!button) return;
+  const text = seconds + 's';
+  if (!seconds) button.removeAttribute('data-rest');
+  else if (button.dataset.rest !== text) button.dataset.rest = text;
+}
+
 const keys = {
   keys: { power: 'T', strike: 'Space', pass: 'E', signal: 'Q', target: 'F', follow: 'G', lift: 'S', dive: 'W', surge: 'Shift', turn: 'A / D' },
   pad: { power: 'RB', strike: 'A', pass: 'X', signal: 'Y', target: 'LB', follow: '↓', lift: 'Pull back', dive: 'Push forward', surge: 'RT', turn: 'Left stick' },
@@ -83,7 +92,7 @@ export class Hud {
       <div id="advice"></div><div id="call"></div><div id="commands"></div>
       <div id="sight" hidden><div></div><i></i></div>
       <button class="skip" data-act="skip" ${run.mode === 'lesson' ? '' : 'hidden'}>Skip lesson ›</button>`;
-    touch.innerHTML = `<div id="stick" data-control="stick"><i id="nub"></i></div>
+    touch.innerHTML = `<div id="stick" data-control="stick"><i id="nub">${crest()}</i></div>
       <div id="right-pad">${touchKey('brake', 'Brake')}${touchKey('dash', 'Surge')}</div>
       <div id="air-keys">${run.battle ? touchKey('target', 'Focus') + touchKey('follow', 'Follow') +
         touchKey('pass', 'Draw') + touchKey('signal', 'Blade') + touchKey('power', 'Bolt') + touchKey('strike', 'Fire') :
@@ -176,7 +185,9 @@ export class Hud {
       }
       const el = this.marks[count++];
       el.hidden = false;
-      const cls = 'mark ' + m.color + (m.active ? ' chosen' : '') + (edge ? ' edge' : '');
+      const turn = m.name === '↶';
+      const cls = 'mark ' + m.color + (m.active ? ' chosen' : '') + (edge ? ' edge' : '') +
+        (turn ? ' turning' : '') + (run.match?.carrier === m.point ? ' carrier' : '');
       if (el.className !== cls) el.className = cls;
       el.style.transform = 'translate3d(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px,0)';
       el.firstElementChild!.setAttribute('style', edge ? 'transform:rotate(' + heading.toFixed(2) + 'rad)' : '');
@@ -259,6 +270,11 @@ export class Hud {
     write('course', phase ? '' : b.alive ? follow : 'Evacuation   ·   ' + pace + '%');
     read('bearings').classList.toggle('tracking', b.stopped ? b.centered : b.locked);
     read('sight').hidden = !b.stopped;
+    if (phone) {
+      cooldown('pass', phase ? 0 : b.lure);
+      cooldown('strike', phase ? 0 : b.cooldown);
+      cooldown('power', phase || b.alive === 1 ? 0 : b.charge);
+    }
     if (b.stopped) {
       read('sight').style.setProperty('--charge', b.centered ? '360deg' : '235deg');
       read('sight').style.setProperty('--drift', '0px');
@@ -398,6 +414,10 @@ export class Hud {
         if (el) el.textContent = phase && phase !== 'approach' ? rescue : usual;
       }
     }
+    if (phone) {
+      cooldown('strike', phase ? 0 : m.cooldown);
+      cooldown('power', phase ? 0 : m.power);
+    }
     if (phase) return this.incident(m.rescue!, inverted);
     if (coach.course === 'defense') {
       write('egg', 'Flag defense');
@@ -478,6 +498,7 @@ export class Hud {
       }
       write('advice', f.warning && (!run.battle || run.battle.airborne) ? 'Pull up' : f.edge ? 'Turning back into the valley' : text);
       read('advice').classList.toggle('warning', f.warning);
+      read('height').classList.toggle('warning', f.warning);
       write('speed', Math.round(f.speed) + ' m/s');
       write('height', Math.max(0, Math.round(f.clearance)) + ' m  clear');
       hud.querySelector<HTMLElement>('.gauge i')!.style.width = 100 * f.effort + '%';
