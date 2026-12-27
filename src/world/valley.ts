@@ -15,8 +15,8 @@ import {
 } from 'three';
 
 import { artBuffer } from '../art';
+import { forts, lake, lakeRadius } from '../sim/posts';
 import { asset, atmosphere, finish, sampler } from './atmosphere';
-import { lake, lakeRadius } from '../sim/posts';
 import { canopyMap, spruceBoughs } from './canopy';
 import { waterFragment, waterVertex } from './water';
 import { directions } from './light';
@@ -243,6 +243,12 @@ class Ground {
   }
 }
 
+export function overhangsCourt(root: Vector3, height: number, post: (typeof forts)[number]) {
+  const crown = Math.min(3.8, height * 0.15);
+  return root.y + height > post.y - 0.3 &&
+    Math.abs(root.x - post.x) < 39.5 + crown && Math.abs(root.z - post.z) < 32 + crown;
+}
+
 function conifers(pack: Uint16Array, ground: Ground, q: number) {
   const batches = Array.from({ length: 16 }, () => ({
     origins: [] as number[],
@@ -263,6 +269,9 @@ function conifers(pack: Uint16Array, ground: Ground, q: number) {
     const cell = Math.floor(u * 4) + Math.floor(v * 4) * 4;
     const { origins, meta, bounds } = batches[cell];
     point.set(x + ground.at(u, v, 0), y - 0.79, z + ground.at(u, v, 1));
+    // The map includes the unoccupied plateau underneath both border
+    // forts. Keep the clearing only as large as a protruding crown.
+    if (forts.some(p => overhangsCourt(point, height, p))) continue;
     // This basin lies beneath the summit rock on the training map.
     // During deployment that rock is replaced by a higher water table.
     if (

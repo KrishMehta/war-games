@@ -12,11 +12,12 @@ import { crag, rockMaterial } from './keep-rock';
 import { V } from './kit';
 import type { Stage } from './stage';
 
-type Keep = { site: Obstacle; walls: T.Mesh; parts: Section[] };
+type Keep = { site: Obstacle; walls: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; parts: Section[] };
 
 export class Keeps {
   readonly root = new T.Group();
-  private readonly material: T.ShaderMaterial;
+  private readonly clock = { value: 0 };
+  private readonly flash = { value: new T.Vector4(0, 0, 0, 0) };
   private readonly keeps: Keep[] = [];
   private fall?: Fall;
   private elapsed = 0;
@@ -24,13 +25,15 @@ export class Keeps {
   constructor(stage: Stage, private land: Ground, fourth?: Obstacle) {
     this.root.name = 'Watchtowers';
     const academy = stage.world.castle.children[0] as T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
-    this.material = facade(academy.material.uniforms.stonework.value, stage.world.flow);
-    const rock = rockMaterial(stage.kit.mat.strata, this.material.uniforms.weatherTime);
+    const rock = rockMaterial(stage.kit.mat.strata, this.clock);
     const sites = fourth ? [...towers, fourth] : towers;
     sites.forEach((site, i) => {
       const floor = land.base(site.x, site.z);
       const { geometry, parts } = masonry(i, site.y - footing(site, floor), site === fourth);
-      const walls = new T.Mesh(geometry, this.material);
+      const material = facade(academy.material.uniforms.stonework.value, stage.world.flow, geometry);
+      material.uniforms.weatherTime = this.clock;
+      material.uniforms.flash = this.flash;
+      const walls = new T.Mesh(geometry, material);
       walls.name = site.name;
       walls.position.copy(site);
       const spur = new T.Mesh(crag(site, land, floor), rock);
@@ -43,20 +46,21 @@ export class Keeps {
   }
 
   update(t: number, camera: T.PerspectiveCamera, struck: number, elapsed: number, air: Air, reduced = false) {
-    this.material.uniforms.weatherTime.value = t;
+    this.clock.value = t;
     const hit = this.keeps[struck];
     for (const keep of this.keeps) {
       const g = keep.walls.geometry;
       const distant = keep !== hit && distance(camera.position, keep.site) > 160;
       g.setDrawRange(0, distant ? g.userData.exterior : Infinity);
       keep.walls.frustumCulled = keep !== hit;
+      keep.walls.material.uniforms.intact.value = keep === hit ? 1 - T.MathUtils.smoothstep(elapsed, 0, 0.55) : 1;
     }
     if (this.fall && (hit?.site !== this.fall.site || elapsed < this.elapsed)) {
       this.fall.reset();
       this.fall = undefined;
     }
     this.elapsed = elapsed;
-    const flash: T.Vector4 = this.material.uniforms.flash.value;
+    const flash = this.flash.value;
     flash.w = 0;
     if (!hit) return;
     const brightness = reduced ? 0.035 : 0.34;

@@ -3,15 +3,21 @@ import * as T from 'three';
 import { PI, TAU } from '../sim/course';
 import { atmosphere, finish } from '../world/atmosphere';
 import { random, V, type XYZ } from './kit';
+import { buildingShade, masonryLight } from './masonry-light';
 
 // Slots 0 to 15 share the academy's gutters, window lights and scale.
 const ashlar = 0, pale = 1, light = 2, arrow = 3, lancet = 4, slate = 5, gate = 6, vault = 8,
   shadow = 9, gilt = 10, rose = 12, iron = 13, opening = 14, standard = 16, swallowtail = 17, blue = 18;
 
-export function facade(atlas: T.Texture, wear: T.Texture) {
+export function facade(atlas: T.Texture, wear: T.Texture, geometry: T.BufferGeometry, fort = false) {
+  const shade = masonryLight(geometry, fort ? 512 : 320);
   return new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { weatherTime: { value: 0 }, stonework: { value: atlas }, wear: { value: wear }, flash: { value: new T.Vector4(0, 0, 0, 0) } },
+    uniforms: {
+      weatherTime: { value: 0 }, stonework: { value: atlas }, wear: { value: wear }, night: { value: 0 },
+      flash: { value: new T.Vector4(0, 0, 0, 0) }, masonryDepth: { value: shade.map }, projectionRect: { value: shade.projection },
+      intact: { value: 1 }, isFort: { value: fort }
+    },
     vertexShader: /* glsl */ `
       attribute vec4 tile;
       varying vec3 vWorld, vLocal;
@@ -38,6 +44,8 @@ export function facade(atlas: T.Texture, wear: T.Texture) {
       }`,
     fragmentShader: /* glsl */ `
       ${atmosphere}
+      ${buildingShade}
+      uniform bool isFort;
       varying vec3 vWorld, vLocal;
       varying vec4 vTile;
       uniform sampler2D stonework;
@@ -71,39 +79,58 @@ export function facade(atlas: T.Texture, wear: T.Texture) {
       void main() {
         float slot = floor(vTile.z+.5);
         vec2 tile = vec2(mod(slot,4.),3.-floor(slot/4.));
-        vec3 n = normalize(cross(dFdx(vWorld),dFdy(vWorld)));
+        vec3 dx=dFdx(vWorld),dy=dFdy(vWorld);
+        vec3 n = normalize(cross(dx,dy));
         vec2 mapping = abs(n.y) > .966 && slot < 16. ? vLocal.xz/5.3 : vTile.xy;
         vec2 uv = (tile + .046875 + .90625*fract(mapping))*.25;
         vec4 texel = textureGrad(stonework,uv,dFdx(mapping)*.2265625,dFdy(mapping)*.2265625);
         vec3 albedo = pow(texel.rgb,vec3(2.2));
         vec3 eye = normalize(cameraPosition-vWorld);
-        float sunAmount = max(0.,dot(n,sun));
-        vec3 skylight = vec3(.34,.44,.67)*(.83+.55*n.y);
+        float d = length(vWorld-cameraPosition);
+        // Use the mortar and slate in the original atlas for fine relief.
+        // Stop perturbing normals once individual courses can't be resolved.
+        float relief = min(texel.g,.68)*.065*(1.-smoothstep(24.,92.,d));
+        vec3 tx = cross(dy,n), ty = cross(n,dx);
+        vec3 slope = tx*dFdx(relief)+ty*dFdy(relief);
+        float shadow = shadowAt(vLocal,n);
+        if(slot < 16.) n=normalize(n-slope/max(.00002,dot(dx,tx)));
+        float sunAmount = max(0.,dot(n,sun))*(1.-.94*shadow);
+        vec3 skylight = vec3(.32,.418,.62)*(.80+.53*n.y)*(1.-.32*shadow);
         float gain = vTile.w;
-        vec2 wall = vLocal.xz*.067 + vLocal.y*vec2(.009,.014);
+        vec2 wall = vLocal.xz*.047 + vLocal.y*vec2(.011,.019);
         float rain = texture2D(wear,wall).r;
-        float wet = .64 + .41*smoothstep(.15,.81,rain);
+        float wet = .60 + .53*smoothstep(.15,.81,rain);
         float ledge = min(abs(vLocal.y+12.18), abs(vLocal.y+26.55));
         float ao = (.68+.32*smoothstep(0.,1.6,ledge)) * (.56+.44*smoothstep(2.8,9.72,length(vLocal.xz)));
-        vec3 lit = (skylight + vec3(1.29,.91,.55)*sunAmount) * gain*wet*ao;
-        float lamp = slot==12. ? .37 : smoothstep(.92,1.09,gain);
+        if(isFort){
+          float base = 1.-smoothstep(0.,3.,max(0.,vLocal.y));
+          float farEdge = min(21.-abs(vLocal.x),min(24.-vLocal.z,7.+vLocal.z));
+          float stepEdge = max(abs(mod(vLocal.x+7.,14.)-7.)-2.55,-vLocal.z-7.);
+          float open = smoothstep(.0,2.3,min(farEdge,max(stepEdge,3.1+vLocal.z)));
+          ao = 1.-.44*base*(1.-open);
+          // Dark damp courses below the limbs of the pitched roofs.
+          if(slot < 5. || slot==8.) albedo*=mix(vec3(.68,.73,.60),vec3(1.12,1.03,.95),wet-.40*base);
+        }
+        if(slot==5.) albedo*=vec3(.63,.72,.97);
+        vec3 lit = (skylight + vec3(1.43,1.04,.63)*sunAmount) * gain*wet*ao;
+        float lamp = slot==12. && !isFort ? .37 : smoothstep(.92,1.09,gain);
         vec3 flame = vec3(.63,.178,.025)*lamp*(1.-texel.a);
         if (slot >= 16.) {
           albedo = cloth(vTile.xy,slot);
           lit = (skylight + vec3(.43,.19,.068) + vec3(.79,.59,.46)*sunAmount)*wet;
           flame = vec3(0.);
         }
-        vec3 color = albedo*lit+flame;
+        vec3 color = albedo*lit;
         if (slot==5. || slot==10. || slot==13.) {
           float sheen = pow(max(0.,dot(n,normalize(eye+sun))),22.);
-          color += vec3(.051,.065,.095)*pow(1.-max(0.,dot(eye,n)),2.) + vec3(.25,.139,.054)*sheen;
-          if (slot==10.) color+=vec3(.075,.042,.014);
+          color += vec3(.051,.065,.095)*pow(1.-max(0.,dot(eye,n)),2.) + vec3(.25,.139,.054)*sheen*(1.-shadow);
+          if (slot==10.) color+=vec3(.071,.038,.012)*(1.-.71*shadow);
         }
         float range = length(vWorld - flash.xyz);
         color += vec3(.76,1.5,3.64)*flash.w*max(0.,1.-range*.018);
-        float d = length(vWorld-cameraPosition);
-        float haze = .14*smoothstep(160.,680.,d);
-        gl_FragColor = vec4(mix(aerialPerspective(color,vWorld),vec3(.125,.174,.23),haze),1.);
+        float haze = .11*smoothstep(160.,680.,d);
+        vec3 stone = mix(aerialPerspective(color,vWorld),vec3(.125,.174,.23),haze);
+        gl_FragColor = vec4(stone + flame*exp(-.0038*d),1.);
         ${finish}
       }`
   });

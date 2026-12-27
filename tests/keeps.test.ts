@@ -25,7 +25,7 @@ function scene(fourth = true) {
   const land = valley();
   const keeps = new Keeps(stage as Stage, land, fourth ? spire : undefined);
   const camera = new T.PerspectiveCamera(), air = new Air(scene, flow, []);
-  const walls = (name: string) => keeps.root.getObjectByName(name) as T.Mesh<T.BufferGeometry>;
+  const walls = (name: string) => keeps.root.getObjectByName(name) as T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   return { keeps, land, camera, air, walls };
 }
 
@@ -73,10 +73,16 @@ test('the strike falls in stages, leaves rubble, and rewinds exactly without dam
     keeps.update(t + 5, camera, strike, t, air);
     assert.ok(geometry.array.every(Number.isFinite));
   };
+  const store = walls(towers[1].name).material.uniforms;
+  const tower = wall.material.uniforms;
+  assert.notEqual(store.masonryDepth.value, tower.masonryDepth.value);
   advance(0);
+  assert.equal(tower.intact.value, 1);
   assert.deepEqual(geometry.array, before);
   assert.equal(keepCeiling(spire.y, 0), spire.y);
   advance(0.66);
+  assert.equal(tower.intact.value, 0);
+  assert.equal(store.intact.value, 1);
   assert.ok(air.plume.count > 0);
   assert.notDeepEqual(geometry.array, before);
   assert.ok(keepCeiling(spire.y, 0.66) > keepCeiling(spire.y, 1.66));
@@ -96,6 +102,7 @@ test('the strike falls in stages, leaves rubble, and rewinds exactly without dam
   advance(1.66);
   assert.deepEqual(geometry.array, moving);
   advance(0, -1);
+  assert.equal(tower.intact.value, 1);
   assert.deepEqual(geometry.array, before);
 });
 
