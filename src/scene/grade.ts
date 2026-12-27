@@ -1,5 +1,9 @@
 import * as T from 'three';
 
+import type { Ground } from '../sim/land';
+import { sunlight } from '../world/light';
+import type { Stage } from './stage';
+import { integrate, scatterPass } from './scatter';
 import { V } from './kit';
 
 const fullscreen = /*glsl*/ `
@@ -41,6 +45,7 @@ float zAt(vec2 uv) {
   float d=texture2D(surface,uv).x;
   return lens.x*lens.y/(lens.y-d*(lens.y-lens.x));
 }
+${integrate}
 // Include lens shift in the reconstructed view position when the
 // camera frames the selected rider to one side of the pointer controls.
 vec3 at(vec2 uv,float z){return vec3((uv*2.-1.+offset)*frustum,-1.)*z;}
@@ -65,21 +70,6 @@ float occlusion(float z, float randomness){
    dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
  }
  return clamp(1.-strength*ambient*.121,.52,1.);
-}
-float shafts(vec2 d,float facing){
- if(sunScreen.z<.01)return 0.;
- float light=0.;
- // Scatter the most distant light through gaps in the near silhouettes.
- for(int i=0;i<10;i++){
-   float f=(float(i)+noise(gl_FragCoord.xy))*.096;
-   vec2 uv=mix(vUv,sunScreen.xy,f);
-   if(min(uv.x,uv.y)>0.&&max(uv.x,uv.y)<1.){
-     float depth=texture2D(surface,uv).r;
-     float visible=smoothstep(.99947,.99998,depth);
-     light+=visible*(1.-f*.67);
-   }
- }
- return light*.014*sunScreen.z*facing;
 }
 // A shallow lens in the model viewer. Reject taps on the rider so a bright
 // sky cannot smear a dark strand of hair or a blade across the silhouette.
@@ -108,14 +98,13 @@ void main(){
  float contact=occlusion(z,r);
  float sitter=step(.001,portrait)*(1.-smoothstep(3.5,5.5,z));
  value*=mix(contact,.27+.73*contact,sitter);
+ value=scatterLight(value,z);
  value+=texture2D(bloom,vUv).rgb*.21;
  vec2 d=(vUv-sunScreen.xy)*vec2(aspect,1.);
  float radius=length(d);
  float halo=exp(-radius*4.)*.077+exp(-radius*10.)*.114;
- float facing=1.-smoothstep(.02,1.5,radius);
  vec3 amb=vec3(1.0,.56,.27);
- float transmission=shafts(d,facing);
- value+=amb*(transmission+halo*sunScreen.z)*(.34+.66*smoothstep(1.,22.,z));
+ value+=amb*(halo*sunScreen.z)*(.34+.66*smoothstep(1.,22.,z));
  // Gold highlights and blue-grey negative fill. Preserve the skin midtones.
  float lum=dot(value,vec3(.2126,.7152,.0722));
  float low=1.-smoothstep(0.,.3,lum);
@@ -158,6 +147,7 @@ export class Grade {
   private readonly grade = pass(finish, {
     radiance: { value: this.hdr.texture },
     surface: { value: this.hdr.depthTexture },
+    mist: { value: null },
     bloom: { value: this.y.texture },
     lens: { value: new T.Vector2() },
     pixel: { value: new T.Vector2() },
@@ -171,10 +161,11 @@ export class Grade {
   private readonly enabled: boolean;
   private allocated = false;
   private size = new T.Vector2();
-  private sun = V(0.76, 0.233, -0.54).normalize();
+  private sun = sunlight;
+  private fog?: ReturnType<typeof scatterPass>;
   private vec = V();
 
-  constructor(private renderer: T.WebGLRenderer) {
+  constructor(private renderer: T.WebGLRenderer, private world: Stage['world'], private land: Ground) {
     this.enabled = renderer.extensions.has('EXT_color_buffer_float');
     this.model = new T.Mesh(new T.PlaneGeometry(2, 2), this.grade);
     this.model.frustumCulled = false;
@@ -185,7 +176,10 @@ export class Grade {
   render(scene: T.Scene, camera: T.PerspectiveCamera, q: number, portrait = 0, night = 0) {
     const renderer = this.renderer;
     if (!this.enabled || q < 2) {
+      this.world.sheetOpacity.value = 1;
       if (this.allocated) {
+        this.fog?.dispose();
+        this.fog = undefined;
         this.hdr.dispose();
         this.x.dispose();
         this.y.dispose();
@@ -194,6 +188,8 @@ export class Grade {
       renderer.render(scene, camera);
       return;
     }
+    this.world.sheetOpacity.value = .24;
+    this.fog ??= scatterPass(fullscreen, this.hdr, this.world, this.land);
     this.allocated = true;
     renderer.getDrawingBufferSize(this.size);
     const { x: w, y: h } = this.size;
@@ -207,6 +203,14 @@ export class Grade {
     }
     renderer.setRenderTarget(this.hdr);
     renderer.render(scene, camera);
+    this.fog.update(camera, q);
+    this.model.material = this.fog.material;
+    renderer.setRenderTarget(this.fog.target);
+    renderer.render(this.output, this.screen);
+    this.model.material = this.fog.filter;
+    renderer.setRenderTarget(this.fog.filtered);
+    renderer.render(this.output, this.screen);
+    this.grade.uniforms.mist.value = this.fog.filtered.texture;
     this.model.material = this.blur;
     const u = this.blur.uniforms;
     u.source.value = this.hdr.texture;

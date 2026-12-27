@@ -22,6 +22,7 @@ export async function createWorld(scene: Scene, quality: number) {
   group.name = 'The heights';
   const weatherTime = { value: 0 };
   const night = { value: 0 };
+  const sheetOpacity = { value: 1 };
   const repeat = (name: string) =>
     sampler.loadAsync(asset(name)).then(texture => {
       texture.wrapS = texture.wrapT = RepeatWrapping;
@@ -39,10 +40,10 @@ export async function createWorld(scene: Scene, quality: number) {
     academy(weatherTime, quality)
   ]);
   group.add(
-    sky(weatherTime, clouds),
+    sky(weatherTime, clouds, flow),
     ...range.meshes,
     land.group,
-    wind(weatherTime, flow, castle.chimneys),
+    wind(weatherTime, flow, castle.chimneys, sheetOpacity),
     castle.group
   );
   scene.add(group);
@@ -58,6 +59,8 @@ export async function createWorld(scene: Scene, quality: number) {
   return {
     flow,
     night,
+    weatherTime,
+    sheetOpacity,
     castle: castle.group,
     samples: land.samples,
     shade: land.shade,

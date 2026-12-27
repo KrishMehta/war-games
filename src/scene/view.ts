@@ -63,7 +63,8 @@ export class View {
   private constructor(readonly renderer: T.WebGLRenderer, readonly stage: Stage, readonly flock: Flock,
     private quality: number, setting: string) {
     this.policy = setting;
-    this.grade = new Grade(renderer);
+    this.land = mountain(stage);
+    this.grade = new Grade(renderer, stage.world, this.land);
     this.jets = new Streams(stage.scene, stage.world.flow);
     this.lightning = new Lightning(stage.scene);
     this.creatures = new Creatures(stage.scene);
@@ -72,7 +73,6 @@ export class View {
     this.air = new Air(stage.scene, stage.world.flow, stage.course.braziers);
     this.rigging = new Rigging(this.rig, stage.kit);
     stage.scene.add(this.rig);
-    this.land = mountain(stage);
     stage.scene.add(this.egg);
     this.resize();
     window.addEventListener('resize', () => this.resize());

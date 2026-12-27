@@ -140,10 +140,10 @@ function cataracts() {
   return geometry;
 }
 
-export function weather(weatherTime: { value: number }, flow: Texture, chimneys: Position[]) {
+export function weather(weatherTime: { value: number }, flow: Texture, chimneys: Position[], sheetOpacity: { value: number }) {
   const group = new Group();
   group.name = 'Mist and spray';
-  const uniforms = { weatherTime, flow: { value: flow } };
+  const uniforms = { weatherTime, flow: { value: flow }, sheetOpacity };
   const veils = new Mesh(
     mist(chimneys),
     new ShaderMaterial({
@@ -171,6 +171,7 @@ export function weather(weatherTime: { value: number }, flow: Texture, chimneys:
       fragmentShader: /* glsl */ `
       ${atmosphere}
       uniform sampler2D flow;
+      uniform float sheetOpacity;
       varying vec4 vBank;
       varying vec3 vWorld;
       void main() {
@@ -198,17 +199,23 @@ export function weather(weatherTime: { value: number }, flow: Texture, chimneys:
         vec2 uv = scale + vec2(seed*.493,seed*.182);
         vec3 a = texture2D(flow,uv+wind*weatherTime).rgb;
         vec3 b = texture2D(flow,uv*1.91+wind*weatherTime*1.35+a.rb*.058).rgb;
-        float cover=.68*a.r+.32*b.r+.065*(b.g-.5);
-        float opacity = smoothstep(.22,.87,cover+.24-r*.64);
-        opacity *= (1.-smoothstep(.37,1.,r)) * vBank.z * (.51+.45*wet);
+        vec3 c=texture2D(flow,uv*4.03+b.bg*.105+wind*weatherTime*2.14).rgb;
+        float cover=.54*a.r+.32*b.r+.14*c.r+.09*(b.g-.5);
+        p.y+=.41*(a.g-.5)+.31*(b.g-.5);
+        r = max(r*.78,dot(p,p));
+        float opacity = smoothstep(.246,.86,cover+.224-r*.47);
+        opacity *= (1.-smoothstep(.37,1.,r)) * vBank.z * mix(.51*sheetOpacity,.96,wet);
+        float reach=length(vWorld-cameraPosition);
+        opacity*=smoothstep(11.,mix(137.,43.,wet),reach);
         vec3 d = normalize(vWorld-cameraPosition);
         float backlight = pow(max(dot(d,sun),0.),7.);
-        float silver = clamp(.69 + .43*cover + p.y*.27, .29, 1.23);
+        float rim = clamp(.79 + .4*cover + p.y*.27 + .45*(c.g-.5), .36, 1.39);
         vec3 shade = mix(vec3(.136,.208,.286),vec3(.307,.434,.594),
                      smoothstep(-180.,155.,vWorld.y));
         shade += vec3(.16,.19,.23)*wet;
-        vec3 lit=shade+vec3(.646,.284,.084)*backlight;
-        gl_FragColor=vec4(duskLight(lit*silver),opacity);
+        vec3 lit=shade+vec3(.726,.34,.134)*backlight*(.72+.62*b.g)*(1.-night);
+        vec3 moon=vec3(.03,.068,.108)*pow(max(0.,dot(d,moonRay)),9.)*night;
+        gl_FragColor=vec4(duskLight(lit*rim)+moon,opacity);
         ${finish}
       }
     `
@@ -254,11 +261,18 @@ export function weather(weatherTime: { value: number }, flow: Texture, chimneys:
         vec3 b = texture2D(flow,vec2(u*1.03+a.r*.069, vFall.y*.57-t*.106)).rgb;
         vec3 d = texture2D(flow,vec2(u*3.8+a.g*.17,vFall.y*.93-t*.16)).rgb;
         float veil = .42*a.r+.41*b.r+.17*d.r+.27*(b.g-.5);
-        float lip = 1.-smoothstep(.16,.5,abs(u)+.19*s*(a.r-.5));
+        // Fine filaments accelerate down the same parabolic trajectory as
+        // the geometry. The thinner periphery breaks into windblown spray.
+        float comb = texture2D(flow,vec2(5.8*u+.38*s*a.g,1.39*vFall.y-.24*t)).g;
+        float lip = 1.-smoothstep(.16,.5,abs(u)+.19*s*(a.r-.5)+.12*(b.g-.5));
         float body = smoothstep(.17,.76,veil+.31-s*.29+.33*(d.r-.5));
         float opacity = lip * body * (1.-.418*drift) * (1.-smoothstep(.91,1.,s));
         if (drift>.5) opacity*=smoothstep(.0,.33,s);
-        vec3 c = vec3(.378,.465,.533) * (.36+.74*veil+.45*d.g);
+        vec3 c = vec3(.284,.45,.548)*(.32+.61*veil+.51*d.g);
+        float threads=smoothstep(.28,.78,.58*comb+.42*b.g);
+        c+=vec3(.31,.34,.34)*threads*(.79+.46*drift);
+        opacity*=.61+.39*threads;
+        c+=vec3(.62,.424,.193)*pow(max(dot(normalize(vWorld-cameraPosition),sun),.0),6.)*threads;
         gl_FragColor = vec4(aerialPerspective(c,vWorld),opacity);
         ${finish}
       }
