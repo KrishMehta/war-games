@@ -6,10 +6,10 @@
   width: min(100%, 148dvh, 52em);
   margin: auto;
   padding: 3.9dvh min(3.7vw, 5.6dvh) 1.8dvh;
-  background: radial-gradient(ellipse at 50% 0%, #3a3b4236, transparent 66%),
+  background: var(--vellum), radial-gradient(ellipse at 50% 0%, #3a3b4236, transparent 66%),
     linear-gradient(105deg, #121a23ea, #0b1018dc 53%, #151b21ea);
-  box-shadow: 0 24px 96px #0006;
-  border-block: 1px solid #ba945eaa;
+  box-shadow: 0 24px 96px #0008, inset 0 0 0 4px #0d131de0, inset 0 0 0 5px #b28e594a;
+  border-block: 1px solid #caa05fe6;
   font: 440 clamp(16px, min(1.74vw, 3.04dvh), 34px)/1.16 var(--serif);
   max-height: 100%;
   overflow-y: auto;

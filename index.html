@@ -10,13 +10,16 @@
     <title>War Games</title>
     <style>
       body { margin: 0; background: #090d13; color: #f0dfc3; }
-      #loader { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:radial-gradient(ellipse at 55% 84%, #2d333a, #0d1219 66%, #06080c); text-align:center; }
+      #loader { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:radial-gradient(ellipse at 51% 96%,#263547,#0e141d 63%,#06080c); text-align:center; overflow:auto; isolation:isolate; }
+      #loader::before { content:''; position:absolute; inset:0; z-index:-1; opacity:.24; background:url('/src/valley-chart.svg') center/cover; mask-image:radial-gradient(ellipse,#0000 20%,#000 86%); }
+      #compass { display:block; height:clamp(88px,18dvh,183px); width:auto; margin:0 auto 2.6dvh; color:#edcb86; filter:drop-shadow(0 2px 8px #040610); }
       #loader[hidden], #loader button[hidden] { display:none; }
-      #loader h1 { margin:0 0 24px; font: 500 clamp(26px,5vw,58px) 'Cinzel Variable', Georgia, serif; letter-spacing:.12em; }
-      #loader p { margin:1.2em auto; font: 17px Georgia,serif; max-width: min(480px,87vw); }
+      #loader h1 { margin:0 0 3dvh; color:#fce9c5; font: 500 clamp(26px,5vw,58px) 'Cinzel Variable', Georgia, serif; letter-spacing:.12em; }
+      #loader p { margin:1em auto; color:#d3c8b7; font: 19px 'Crimson Pro Variable',Georgia,serif; max-width: min(480px,87vw); }
       #loader .line { width:min(55vw,380px); height:1px; background:#d8b36640; margin:auto; }
-      #bar { background:#efc880; height:100%; width:2%; box-shadow:0 0 15px #ffc962; transition:width .3s; }
-      #loader button { padding:10px 30px; color:#ffe5b1; background:none; border:1px solid #d1b78d; cursor:pointer; font:18px Georgia,serif; }
+      #bar { position:relative; background:#efc880; height:100%; width:2%; box-shadow:0 0 15px #ffc962; transition:width .3s; }
+      #bar::after { content:''; position:absolute; top:50%; right:0; transform:translate(50%,-50%) rotate(45deg); width:6px; height:6px; background:#ffe5ad; box-shadow:0 0 8px #ffd088; }
+      #loader button { margin:auto; padding:10px 30px; color:#ffe5b1; background:none; border:1px solid #d1b78d; cursor:pointer; font:18px Georgia,serif; }
     </style>
   </head>
   <body>
@@ -27,6 +30,20 @@
     <main id="menu"></main>
     <div id="loader" role="status">
       <div>
+        <svg id="compass" aria-hidden="true" viewBox="-80 -80 160 160" stroke="currentColor" fill="none">
+          <circle r="58" stroke-opacity=".38"/><circle r="53" stroke-width="6" stroke-dasharray="1 4.202" opacity=".72"/>
+          <circle r="46.5" stroke-opacity=".57"/><circle r="34" stroke-opacity=".28"/>
+          <g id="needle" stroke-width="1.3">
+            <path d="M0 -74 10 -10 0 -3 -10 -10Z"/><path d="M0 -73 10 -10 0 -3Z" fill="currentColor"/>
+            <path d="M0 -77V-80M0 -36 -4 -13"/>
+          </g>
+          <use href="#needle" transform="rotate(90)"/><use href="#needle" transform="rotate(180)"/><use href="#needle" transform="rotate(270)"/>
+          <g id="diagonal" transform="rotate(45) scale(.6)">
+            <path d="M0 -74 8 -24 0 -14 -8 -24Z" fill="#172232"/><path d="M0 -73 8 -24 0 -15Z" fill="#c6a470"/>
+          </g>
+          <use href="#diagonal" transform="rotate(90)"/><use href="#diagonal" transform="rotate(180)"/><use href="#diagonal" transform="rotate(270)"/>
+          <circle r="12" fill="#0d141d"/><circle r="7" stroke-width="2"/><circle r="2" fill="currentColor"/>
+        </svg>
         <h1>War Games</h1>
         <div class="line"><div id="bar"></div></div>
         <p id="load-state">Gathering Fourth Wing</p>

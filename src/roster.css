@@ -18,6 +18,22 @@
   width: 96%; justify-content: center;
 }
 .sitter { width: 14.7%; border: 1px solid #c7b39484; box-shadow: 0 4px 20px #0007; position: relative; }
+.sitter::before, .sitter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow: inset 0 0 12px #03071259, inset 0 0 0 1px #120e0ac4;
+}
+.sitter[aria-pressed="true"]::after {
+  inset: -4px;
+  box-shadow: none;
+  border: 2px solid #ffe3a1;
+  mask-image: linear-gradient(90deg,#000 10%,transparent 11% 89%,#000 90%),
+    linear-gradient(#000 10%,transparent 11% 89%,#000 90%);
+  mask-composite: intersect;
+}
 .sitter img { width: 100%; aspect-ratio: .78; object-fit: cover; opacity: .78; pointer-events: none; }
 .sitter[aria-pressed="true"] { border-color: #f4d181; outline: 1px solid #eac681; outline-offset: 3px; box-shadow: 0 0 21px #ffbd5969; }
 .sitter[aria-pressed="true"] img, .sitter:hover img { opacity: 1; }
@@ -34,7 +50,7 @@
 .lenses, .study-hint, .to-field { display: flex; align-items: center; justify-content: center; gap: 1.5em; }
 .lenses button, .study-hint button, .to-field { min-height: 36px; font: 560 .78em var(--caps); letter-spacing: .04em; }
 .lenses button { border-bottom: 1px solid transparent; text-shadow: 0 2px 5px #000,0 0 8px #000; }
-.lenses button[aria-pressed="true"] { color: var(--lit); border-color: var(--gold); }
+.lenses button[aria-pressed="true"] { color: var(--lit); border-color: var(--gold); background: linear-gradient(transparent,#dcb6701c); }
 .lenses button.active, .study-hint button.active, .to-field.active { outline: 1px solid #edc686bf; outline-offset: 3px; }
 .study-hint { height: 2.6em; gap: 1.5em; font-size: .87em; font-style: italic; color: #eee2cc; }
 .study-hint button { gap: .57em; font-size: .85em; }
