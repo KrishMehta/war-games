@@ -7,13 +7,14 @@ import { translate } from '../sim/land';
 import { Air } from './air';
 import { Lightning } from './bolt';
 import { Creatures } from './creatures';
+import { sling } from './crystal';
 import { landing } from './field';
 import { Forts } from './forts';
 import { outpost, headquarters } from '../sim/posts';
 import { inspect, type Inspection, plaza } from './inspect';
 import { Incident } from './incident';
 import { spire } from '../sim/match';
-import { Keeps, crystalEgg } from './keeps';
+import { Keeps } from './keeps';
 import { closeUp, siege } from './siege';
 import { Venin } from './venin';
 import { flightEffects } from './signets';
@@ -51,7 +52,7 @@ export class View {
   private incident: Incident;
   readonly signals: Signals;
   private keeps?: Keeps;
-  private egg = crystalEgg();
+  private egg = sling();
   private rigging: Rigging;
   private rig = new T.Group();
   readonly land;
@@ -257,8 +258,6 @@ export class View {
       if (courier) {
         const seat = flock.mount(courier.index)!.tack!.seat;
         if (this.egg.parent !== seat) seat.add(this.egg);
-        this.egg.position.set(-0.76, 0.25, -0.29);
-        this.egg.rotation.set(-0.29, clock * 0.16, 0.34);
       }
     }
     this.incident.update(rescue, worldDt, lens, flock, reduced);

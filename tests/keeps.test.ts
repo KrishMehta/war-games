@@ -5,7 +5,8 @@ import test from 'node:test';
 import * as T from 'three';
 
 import { Air } from '../src/scene/air';
-import { Keeps, crystalEgg } from '../src/scene/keeps';
+import { crystalEgg, sling } from '../src/scene/crystal';
+import { Keeps } from '../src/scene/keeps';
 import type { Stage } from '../src/scene/stage';
 import { footing, keepCeiling, keepRadius, keepSurface } from '../src/sim/keep';
 import { Ground, towers } from '../src/sim/land';
@@ -106,10 +107,29 @@ test('the strike falls in stages, leaves rubble, and rewinds exactly without dam
   assert.deepEqual(geometry.array, before);
 });
 
-test('the hand-carried crystal has a fitted gold cage and is scaled in metres', () => {
+test('the recovered crystal has a fitted gold cage and is scaled in metres', () => {
   const egg = crystalEgg();
   const size = new T.Box3().setFromObject(egg).getSize(new T.Vector3());
   assert.ok(size.y > 1.2 && size.y < 1.4);
   assert.ok(size.x > 0.78 && size.x < 1);
   assert.ok(egg.children.length >= 2);
+});
+
+test('the sling carries the trophy behind the knee and stays fixed to the saddle in a roll', () => {
+  const seat = new T.Group(), cargo = sling();
+  seat.add(cargo);
+  const [egg, strap, rings] = cargo.children;
+  const stone = new T.Box3().setFromObject(egg, true);
+  assert.ok(stone.max.x <= -0.28 && stone.max.z < 0 && stone.min.y >= -0.48);
+  for (const fixture of [strap, rings]) {
+    const span = new T.Box3().setFromObject(fixture, true);
+    assert.ok(span.intersectsBox(stone) && span.max.x >= -0.2);
+  }
+  const offset = egg.getWorldPosition(new T.Vector3());
+  seat.position.set(264, 97, -591);
+  for (const roll of [-0.86, 0, 1.2]) {
+    seat.rotation.set(-0.69, -0.83, roll, 'YXZ');
+    const local = seat.worldToLocal(egg.getWorldPosition(new T.Vector3()));
+    assert.ok(local.distanceTo(offset) < 1e-5);
+  }
 });

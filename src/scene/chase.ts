@@ -189,8 +189,8 @@ export class Chase {
     const aspect = this.camera.aspect;
     const wide = aspect > 1.85;
     if (victory) {
-      target.set(-0.44, 0.35, 0);
-      eye.set(-3.67, 3.47, 1.75);
+      target.set(-0.48, 0.34, -0.05);
+      eye.set(-3.65, 2.25, 2.09);
     } else {
       // Frame the carrier and the entire wind-blown fork on the open
       // side of the report. Wider screens make more room for controls.
