@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-import { bridge, quarry, shelf, streets } from '../settlement/basin';
+import { bridge, quarry, shelf, shelfPines, streets } from '../settlement/basin';
 import { Evacuation } from '../settlement/evacuation';
 import { black, brass, lamp, Mason, stone } from '../settlement/mason';
 import { belfry, foundry, headframe, house, mill, sails } from '../settlement/roofs';
@@ -26,7 +26,7 @@ export class Resson {
 
   constructor(stage: Stage, land: Ground) {
     this.root.name = 'Resson';
-    this.material = surfaces(stage);
+    this.material = surfaces(stage,this.crowd.torches);
     const district = (name: string, build: (m: Mason) => void) => {
       const mason = new Mason();
       build(mason);
@@ -56,12 +56,15 @@ export class Resson {
       houses.forEach((h,i) => { if (h.x>90 && h.z >= -214) house(m,h,i,fires.includes(i)); });
     });
     this.material.uniforms.sunMap.value = sunDepth(this.quarters);
+    for (let depth=1.9; depth >= -20; depth-=3.82) {
+      this.lamps.push({x:17+depth,y:town.y+8.7,z:-211});
+    }
     this.material.uniforms.streetMap.value = streetLight(this.lamps);
     const rotor = new Mason();
     sails(rotor);
     this.millWheel = rotor.mesh('Flour mill sails',this.material);
     this.millWheel.position.set(sites[2].x,town.y+18.62,sites[2].z-7.38);
-    this.root.add(this.millWheel,this.crowd.people);
+    this.root.add(this.millWheel,this.crowd.people,shelfPines(stage.scene));
     for (let i = 0; i < houses.length; i+=5) {
       const h = houses[i];
       const x = (h.width/2+.62)*.53, z = (h.depth/2+.59)*.46;
@@ -79,6 +82,14 @@ export class Resson {
       m.drum(x,3.64,z,.47,.39,.27,6,brass);
       m.drum(x,3.91,z,.39,.48,.87,6,lamp);
       m.drum(x,4.78,z,.57,0,.62,6,black);
+      m.detail = true;
+      m.drum(x,4.75,z,.54,.55,.085,6,brass);
+      for (let j = 0; j < 6; j++) {
+        const a = Math.PI*j/3, dx = Math.sin(a), dz = Math.cos(a);
+        m.beam([x+dx*.39,3.91,z+dz*.39],[x+dx*.49,4.76,z+dz*.49],.062,black);
+      }
+      m.drum(x,4.38,z,.47,.48,.051,6,black);
+      m.detail = false;
       this.lamps.push({x,y:town.y+4.25,z});
     }
     for (const z of [-217.7,-204.3]) this.lamps.push({x:19.4,y:town.y+7,z});
@@ -90,11 +101,12 @@ export class Resson {
     this.material.uniforms.weatherTime.value = t;
     for (const mesh of this.quarters) {
       const g = mesh.geometry;
-      g.setDrawRange(0,d<368 ? Infinity : g.userData.coarse);
+      g.setDrawRange(0,d<278 ? Infinity : g.userData.coarse);
     }
     this.millWheel.rotation.z = t*.305+.42;
     this.crowd.people.visible = d<528;
-    if (this.crowd.people.visible) this.crowd.update(t,progress,air,d<200);
+    if (this.crowd.people.visible) this.crowd.update(t,progress,air,d<157);
+    else for (const light of this.crowd.torches) light.w = 0;
     for (let i = 0; i < fires.length; i++) {
       const h = houses[fires[i]];
       const x = h.x, y = town.y+h.eaves+h.pitch, z = h.z;
@@ -106,7 +118,7 @@ export class Resson {
     }
     if (d>618) return;
     for (const {x,y,z} of this.lamps) {
-      air.motes.put(x,y,z,3.19,3.19,.11+.023*Math.sin(t*8+x),x,3.59,1.12,.2);
+      air.motes.put(x,y,z,3.12,3.53,.078+.018*Math.sin(t*8+x),x,3.59,1.12,.2);
     }
     for (const p of this.smoke) for (let j = 0; j < 6; j++) {
       const u = (t*.137 + j/6 + p.x*.07)%1;

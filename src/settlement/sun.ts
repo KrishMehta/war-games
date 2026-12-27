@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 import type { Point } from '../sim/course';
-import { houses, sites } from '../sim/town';
+import { carts, houses, sites, streetlights, town } from '../sim/town';
 
 // Static shadows for the low sun. Project the masonry once instead of adding
 // another shadow pass to every airborne frame. The three axes below match the
@@ -42,25 +42,41 @@ export function sunDepth(districts: T.Mesh[]) {
   return texture;
 }
 
-// Contact darkening under the eaves and pools of lamplight on the street.
+// One lookup gives the street occlusion, falloff and horizontal direction
+// to the brightest lantern. The two direction channels preserve the angle
+// of the specular reflection when a rider banks over the wet cobbles.
 export function streetLight(lamps: Point[]) {
-  const map = new Uint8Array(320*192*2);
+  const map = new Uint8Array(320*192*4);
+  const at = (x: number,z: number) => (x+44 + 320*(z+304))*4;
   for (const h of [...houses,...sites.map(p=>({...p,width:14,depth:14,yaw:0}))]) {
     const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
     for (let z = -14; z <= 14; z++) for (let x = -14; x <= 14; x++) {
       const dx = Math.max(0,Math.abs(c*x-s*z)-h.width*.5);
       const dz = Math.max(0,Math.abs(s*x+c*z)-h.depth*.5);
-      const i = (h.x+x+44 + 320*(h.z+z+304))*2;
+      const i = at(h.x+x,h.z+z);
       map[i] = Math.max(map[i],255*Math.exp(-.13*(dx*dx+dz*dz)));
     }
   }
-  for (const p of lamps) {
-    for (let z = -11; z <= 11; z++) for (let x = -11; x <= 11; x++) {
-      const i = (Math.round(p.x)+x+44 + 320*(Math.round(p.z)+z+304))*2+1;
-      map[i] = Math.max(map[i],255*Math.exp(-.055*(x*x+z*z)));
+  for (const point of [...streetlights,...carts]) {
+    const [x,z] = point, size = carts.includes(point) ? .37 : 1.21;
+    for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
+      const i = at(Math.round(x)+u,Math.round(z)+v);
+      map[i] = Math.max(map[i],221*Math.exp(-size*(u*u+v*v)));
     }
   }
-  const texture = new T.DataTexture(map,320,192,T.RGFormat);
+  for (const p of lamps) {
+    const height = p.y-town.y;
+    for (let z = Math.ceil(p.z-12); z <= p.z+12; z++) for (let x = Math.ceil(p.x-12); x <= p.x+12; x++) {
+      const i = at(x,z);
+      const dx = p.x-x, dz = p.z-z;
+      const power = 255*Math.exp(-.043*(dx*dx+dz*dz)) * Math.min(1,5.6/height);
+      if (power <= map[i+1]) continue;
+      map[i+1] = power;
+      map[i+2] = 127.5+dx*10;
+      map[i+3] = 127.5+dz*10;
+    }
+  }
+  const texture = new T.DataTexture(map,320,192);
   texture.minFilter = texture.magFilter = T.LinearFilter;
   texture.needsUpdate = true;
   return texture;

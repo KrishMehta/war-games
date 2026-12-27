@@ -1,3 +1,5 @@
+import * as T from 'three';
+
 import { random } from '../scene/kit';
 import { clamp, mix, PI, TAU } from '../sim/course';
 import type { Ground } from '../sim/land';
@@ -6,36 +8,38 @@ import { Mason, black, brass, canvas, cavity, cobbles, lamp, limestone, seal, so
 
 const timber = 0x86593b, ash = 0x786357;
 
-function pine(m: Mason, x: number, y: number, z: number, h: number, rand: () => number) {
-  m.detail = true;
-  m.drum(x,y-2,z,h*.025,h*.009,h*.7+2,5,wood,0x795339);
-  const tone = rand()>.72 ? 0x89955d : rand()<.5 ? 0x345648 : 0x435a4a;
-  for (let level = 0; level < 4; level++) {
-    m.detail = level>0;
-    const crown: P = [x,y+h*(level ? .59+.15*level : .98),z];
-    const branches: P[] = [];
-    for (let i = 0; i < 8; i++) {
-      const a = (i+rand()*.35+level*.42)*TAU/8;
-      const r = (.13+.099*rand())*h*(1-.211*level);
-      branches.push([x+r*Math.sin(a), y+h*(.171+level*.172+rand()*.079), z+r*Math.cos(a)]);
-    }
-    for (let i = 0; i < branches.length; i++) {
-      m.quad(branches[i],branches[(i+1)%branches.length],crown,crown,35,tone,1,1,.61+.46*rand());
-    }
+// Reuse the valley's moving crowns at the precise positions in the survey.
+// Extending the roots slightly keeps the trunks seated in the broken ledges.
+export function shelfPines(scene: T.Scene) {
+  const base = scene.getObjectByName('Fir, spruce and larch 5') as T.Mesh;
+  const geometry = new T.InstancedBufferGeometry();
+  const rand = random(337);
+  const roots: number[] = [], meta: number[] = [];
+  for (const { pines } of ledges()) for (const p of pines) {
+    roots.push(p.x,town.y+p.y-.67,p.z);
+    meta.push(p.height+.67,Math.floor(rand()*8),.26+.38*rand());
   }
-  m.detail = false;
+  geometry.setAttribute('position',base.geometry.attributes.position);
+  geometry.setIndex(base.geometry.index);
+  geometry.setAttribute('root',new T.InstancedBufferAttribute(new Float32Array(roots),3));
+  geometry.setAttribute('tree',new T.InstancedBufferAttribute(new Float32Array(meta),3));
+  geometry.instanceCount = roots.length/3;
+  geometry.boundingSphere = new T.Sphere(new T.Vector3(town.x,town.y,town.z),182);
+  const mesh = new T.Mesh(geometry,base.material);
+  mesh.name = 'Pines below the parapet';
+  mesh.renderOrder = base.renderOrder;
+  return mesh;
 }
 
 function outcrops(m: Mason) {
   const rand = random(337);
-  for (const { wall, pines } of ledges()) {
+  for (const { wall } of ledges()) {
     wall.forEach((a,i) => {
       const b = wall[(i+1)%wall.length];
       for (let j = 1; j < a.length; j++) {
-        m.quad(a[j-1],b[j-1],b[j],a[j],strata,0xdfd9d0,1,1,.67+.54*rand());
+        m.quad(a[j-1],b[j-1],b[j],a[j],strata,0xdfd9d0,1,1,.85+.22*rand());
       }
     });
-    for (const p of pines) pine(m,p.x,p.y,p.z,p.height,rand);
   }
 }
 
@@ -105,6 +109,16 @@ export function bridge(m: Mason) {
           limestone,0xd1bda6,.37,.24,i%2 ? .76 : 1.12);
       }
       m.quad(arch(i,-1),arch(i,1),arch(i+1,1),arch(i+1,-1),vault,ash,1.9,.41);
+    }
+  }
+  // Close the gaps over the keystones where both arch rings meet the pier.
+  for (const side of [-1,1]) {
+    const z = -211 + side*5.39;
+    m.front(73,-8.19,z,2.75,6.51,vault,0xb5987a,1,1.6);
+    m.front(73,-28.91,z,2.75,8.43,vault,0xb5987a,1,1.8);
+    for (const x of [55,73,91]) {
+      m.taper(x,-11.35,z,1.99,9.64,1.02,1.56,.59,stone,0xd3bb9b);
+      m.box(x,-2.41,z,1.99,.43,1.09,limestone,0xd6c49c);
     }
   }
   for (const z of [-216.63,-205.37]) {
@@ -183,10 +197,21 @@ export function streets(m: Mason) {
 function cart(m: Mason, x: number, z: number) {
   m.place(x,z);
   const rand = random(7343);
-  m.taper(0,.5,0,2.17,1.21,1.45,3.12,1.96,wood,0xa37a4e);
+  m.taper(0,.5,0,2.17,1.21,1.45,3.12,1.96,wood,0xd5a270);
+  for (const s of [-1,1]) {
+    for (let i=0; i<4; i++) {
+      const w = 1.1+.12*i, h = .51+.287*i;
+      m.box(0,h,s*(.74+i*.066),2*w,.25,.085,wood,0xe3c48a);
+      m.box(w*s,h,0,.112,.25,1.54+i*.13,wood,0xe3c48a);
+    }
+    m.beam([s*1.14,.51,-.76],[s*1.14,.51,.76],.105,brass);
+    for (const q of [-1,1]) {
+      m.beam([s*1.08,.51,q*.76],[s*1.57,1.68,q*.98],.101,black);
+    }
+  }
   m.box(0,1.67,0,3.19,.13,2.08,black);
   for (let i = 0; i < 13; i++) m.drum(rand()*2.39-1.2,1.8,rand()*1.15-.575,
-    .49,.23,.16+rand()*.49,5,strata,0x60524b);
+    .49,.23,.16+rand()*.49,5,strata,0xb8a79b);
   for (const s of [-1,1]) {
     m.beam([s*.86,.52,-.78],[s*1.23,1.78,-1.04],.16,black);
     m.beam([s*.86,.52,.78],[s*1.23,1.78,1.04],.16,black);
@@ -209,7 +234,7 @@ export function quarry(m: Mason) {
     const a = wall[i], b = wall[(i+1)%wall.length];
     const open = a[0][0]===17 && a[0][2]===-216;
     for (let j = open ? 1 : 0; j < a.length-1; j++) {
-      m.quad(a[j],b[j],b[j+1],a[j+1],strata,0xe5dfd3,1,1,.64+rand()*.52);
+      m.quad(a[j],b[j],b[j+1],a[j+1],strata,0xe5dfd3,1,1,.88+rand()*.19);
     }
   }
   // An actual opening through the first courses of rock, then a receding
@@ -234,17 +259,33 @@ export function quarry(m: Mason) {
     }
     m.box(0,9.18,depth,10.41,.79,.84,wood,timber);
     m.box(0,8.42,depth,.46,.69,.48,lamp);
+    m.box(0,8.35,depth,.68,.13,.71,brass);
+    m.box(0,9.02,depth,.68,.13,.71,black);
+    for (const s of [-1,1]) m.box(s*.221,8.47,depth+.23,.063,.58,.062,black);
   }
   m.box(0,9.9,1,16.44,3.14,2.74,wood,timber);
   m.box(0,12.98,1,16.74,.53,3.18,black);
-  m.front(0,9.06,2.53,5.6,5.6,seal);
+  // The enamel sign hangs proud of the lintel and truss.
+  m.box(0,9.02,2.59,5.83,5.84,.28,black);
+  m.front(0,9.09,2.75,5.68,5.68,seal);
+  m.detail = true;
+  for (const s of [-1,1]) {
+    m.box(0,11.9+2.85*s,2.76,5.91,.14,.21,brass);
+    m.box(2.86*s,9.02,2.76,.13,5.89,.21,brass);
+    m.box(6.71*s,2.99,2.37,.085,7.39,.095,black);
+    for (let i = 0; i < 3; i++) {
+      const y = 3.19 + 2.43*i;
+      for (const j of [-1,1]) m.beam([6.71*s-.45*j,y,2.39],[6.71*s+.45*j,y+2.21,2.39],.083,black);
+    }
+  }
+  m.detail = false;
   for (const s of [-1,1]) {
     m.beam([0,16.31,2.37],[s*9.32,12.85,2.37],.59,wood);
     m.beam([s*8.12,10.11,2.49],[s*3.11,13.18,2.49],.34,brass);
   }
   m.place();
   for (const z of [-215.12,-206.88]) {
-    for (let x=1; x<=43; x+=1.18) m.box(x,.016,z,.26,.09,2.24,wood,timber);
+    for (let x=1; x<=43; x+=1.18) m.box(x,.016,z,.26,.09,2.24,wood,0xc49a75);
     for (const s of [-1,1]) m.box(21.9,.096,z+s*.76,42.48,.13,.15,black);
   }
   m.detail = true;

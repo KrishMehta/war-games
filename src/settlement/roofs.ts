@@ -6,12 +6,13 @@ import { Mason, black, brass, canvas, clock, door, gate, lamp, lancet, limestone
 const redTile = 23;
 const oak = 0x9b785d, trim = 0xe1cbb3, beam = 0x684135;
 const roofTiles = [slate, redTile, slate, verdigris, slate, redTile, slate, slate, redTile];
-const plaster = [0xded2bd,0xc9ccbe,0xa4b9c7,0xceab92,0xd9cbb4,0xb1b8a2];
+const plaster = [0xe1cfb2,0xdedcca,0xc4c2bb,0xd7a980,0xe9dcc1,0xc5b7a7];
 
 export function house(m: Mason, h: House, i: number, burned: boolean) {
   const { x, z, width: w, depth: d, yaw, eaves: e } = h;
   const tint = plaster[i % plaster.length];
-  const roof = roofTiles[i % roofTiles.length], shingle = burned ? 0x855851 : 0xe6e2e0;
+  const roof = roofTiles[i % roofTiles.length];
+  const shingle = burned ? 0x775d54 : [0xe6e2e0,0xc8c7ca,0xdad3ca,0xc2d0cc][i%4];
   const top = e + h.pitch, r = w/2 + .62, depth = d/2 + .59;
   const floors = Math.max(1, Math.round((e - 2.65) / 2.82));
   m.place(x,z,yaw);
@@ -23,12 +24,42 @@ export function house(m: Mason, h: House, i: number, burned: boolean) {
     const count = Math.round(span/3.3);
     m.front(0,2.97,face+.12,span+.24,e-2.85,panel+(i*3+j)%5,tint,count,floors);
     m.front(0,.12,face+.02,span-.27,2.59,j%2 ? slit : i%3 ? lancet : gate,trim,count,1);
+    // A drip edge and a narrow reveal catch the sun on the half-timbered storeys.
+    m.detail = true;
+    for (let level=1; level<floors; level++) {
+      const y = 2.97+(e-2.85)*level/floors;
+      m.box(0,y-.09,face+.15,span+.47,.135,.19,wood,oak);
+    }
+    if (h.x<90 && j%2) {
+      for (const side of [-1,1]) {
+        m.beam([side*(span*.5-.24),.64,face+.17],[side*(span*.5-.95),2.91,face+.17],.19,wood,beam);
+      }
+      // Enamelled miners' pendants hang from the gable at the street corner.
+      if (i%2) {
+        const u=span*.5-.43;
+        m.box(u,4.18,face+.66,.107,.096,1.44,brass);
+        const badge = seal+(i%3===1 ? 1 : 0);
+        for (const side of [-1,1]) {
+          const at = u+side*.043;
+          m.quad([at,3.11,face+.32],[at,3.11,face+1.31],[at,4.1,face+1.31],[at,4.1,face+.32],badge);
+        }
+      }
+    }
+    m.detail = false;
     if (j===0 || j===2) {
       if (j===0) m.front(0,0,face+.055,span/count+.32,2.83,door,trim);
       const crest: P = [0,top,face+.121];
       m.quad([-w/2-.12,e,face+.121],[w/2+.12,e,face+.121],crest,crest,vault,tint,1.32,1);
       m.detail = true;
       m.front(0,e+.12,face+.14,1.87,h.pitch*.62,slit,trim);
+      if (i%3 || h.x<90) {
+        m.box(0,e+.04,face+.22,w,.18,.21,wood,oak);
+        m.box(0,e+h.pitch*.66,face+.23,.21,h.pitch*.28,.22,wood,oak);
+        for (const side of [-1,1]) {
+          m.beam([side*1.01,e+.14,face+.23],[side*1.01,top-h.pitch*1.14/r,face+.23],.19,wood,oak);
+          m.beam([side*(r-.87),e+.18,face+.23],[side*1.04,e+h.pitch*.64,face+.23],.18,wood,oak);
+        }
+      }
       for (const side of [-1,1]) {
         m.beam([side*r,e,depth],[0,top,depth],.25,wood,beam);
         m.beam([side*(w/2-.11),2.71,face+.14],[side*(w/2-.11),e,face+.14],.23,wood,beam);
@@ -60,7 +91,16 @@ export function house(m: Mason, h: House, i: number, burned: boolean) {
       m.detail = false;
     }
   }
-  m.beam([0,top,-depth],[0,top,depth],.27,roof,shingle);
+  m.beam([0,top,-depth],[0,top,depth],.32,roof,shingle);
+  if (i%4===3 || h.x<90) {
+    m.detail = true;
+    for (const side of [-1,1]) {
+      // Carved end caps on the exposed ridge, set below the flue.
+      m.box(0,top-.14,side*(depth-.21),.38,.53,.38,wood,oak);
+      m.taper(0,top+.38,side*(depth-.21),.41,.39,.42,.09,.08,brass,trim);
+    }
+    m.detail = false;
+  }
   const flueX = r*.53, flueZ = depth*.46;
   m.box(flueX,top-h.pitch*.68,flueZ,.95,h.pitch*.68+.75,1.09,stone,0x9e8476);
   m.detail = true;
@@ -96,7 +136,16 @@ export function belfry(m: Mason) {
       m.box(5.17*s,32.38,6.18,1.19,.6,1.35,brass,trim);
     }
     m.front(0,15.4,5.94,4.6,5.72,seal);
-    m.front(0,22.95,5.95,9.16,9.16,clock);
+    m.front(0,22.95,6.01,9.16,9.16,clock);
+    m.detail = true;
+    // Cast brass bezel over the face, backed by stone and a stepped rim.
+    const dial = (k: number,r: number,z: number): P =>
+      [r*Math.sin(TAU*k/40),27.53+r*Math.cos(TAU*k/40),z];
+    for (let k=0; k<40; k++) {
+      m.quad(dial(k,4.47,6.02),dial(k+1,4.47,6.02),dial(k+1,4.62,6.31),dial(k,4.62,6.31),brass);
+      m.quad(dial(k,4.62,6.31),dial(k+1,4.62,6.31),dial(k+1,4.85,5.84),dial(k,4.85,5.84),black);
+    }
+    m.detail = false;
     m.box(0,37.42,5.35,10.59,.62,.84,wood,oak);
     m.box(0,34.71,5.93,10.59,.23,.29,brass);
     for (const s of [-1,1]) {
