@@ -13,7 +13,7 @@ Work on `main` with Node.js 24. The project builds independently. Use `npm ci`, 
 
 The comparison starts from `7e24fa1`. See [GRAPHICS.md](GRAPHICS.md) for changes to the valley, mounts, pursuit, rescue, deployment, HUD and quality settings. The last scene change at `81b36bc` adds the launch flock. The contour asset can be regenerated from the supplied terrain with `node --import tsx scripts/valley-chart.mjs`. The production build uses the tracked SVG.
 
-Use `.work/graphics/logs/` for playtest reports, `.work/graphics/router/` for the isolated baseline and `showcase/graphics/` for the local comparison and footage. None of these files are public. Keep releases on the private game remote.
+Use `.work/graphics/logs/` for playtest reports, `.work/graphics/router/` for the isolated baseline and `showcase/graphics/` for the local comparison and footage. These working folders stay local. The [README](README.md#gameplay-screenshots) uses three copies from the graphics review under `docs/images/`.
 
 ## Browser Checks
 
@@ -38,10 +38,10 @@ Run the scripts below with `node scripts/<name>.mjs` after building. Use Chrome 
 
 ## Production
 
-The separate game project serves `https://krishvmehta-war-games.vercel.app/war-games`. Router commit `66b0c7b` forwards the unlisted [public route](https://krishvmehta.com/war-games). Both page forms returned HTTP 200. The first release matched all 71 assets, all 48 baseline routes, the 18 extra legacy checks and both homepage captures. A replay test now follows the visible clues through all three hiding places.
+The separate game project serves `https://krishvmehta-war-games.vercel.app/war-games`. Router commit `66b0c7b` forwards the [public route](https://krishvmehta.com/war-games). Both page forms returned HTTP 200. The first release matched all 71 assets, all 48 baseline routes, the 18 extra legacy checks and both homepage captures. A replay test now follows the visible clues through all three hiding places.
 
 ## Release Order
 
-The source remote is the private `KrishMehta/war-games` repository. The game and router have separate Vercel projects. Validate the game alias with `scripts/release-check.mjs` before deploying the router. Use `URL=https://krishvmehta.com/war-games` for live smoke and timing checks.
+Push to `main` in [KrishMehta/war-games](https://github.com/KrishMehta/war-games) to publish the game. The game and router have separate Vercel projects. Validate the game alias with `scripts/release-check.mjs` before deploying the router. Use `URL=https://krishvmehta.com/war-games` for live smoke and timing checks.
 
 The router’s pre-release baseline includes 48 paths, 18 additional route checks and desktop and phone captures. Run the router post-deployment checks against that baseline. Leave the homepage, The Gauntlet and the portfolio unchanged.

@@ -49,4 +49,4 @@ The two 14-second local desktop samples on an Apple M5 Pro (24 GiB, macOS 27.3, 
 
 The mountain shadow field, the water reflections and crystal refraction are approximations. The passenger recovery, civilian routes and the final collapse use authored motion. Flight collision follows the mount’s central path. A wingtip can brush scenery. Touch and standard Gamepad API coverage use browser emulation. Check thermal behavior, battery use and control feel on real devices separately.
 
-War Games is an unofficial fan game. Alpine terrain adapted from swissALTI3D, ©swisstopo. See the [credits](README.md#credits).
+War Games is an unofficial fan game. Alpine terrain adapted from swissALTI3D, ©swisstopo. See the [credits](README.md#asset-credits).
